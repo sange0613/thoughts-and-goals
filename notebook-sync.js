@@ -14,6 +14,11 @@ async function notebookRowHash(rows) {
   return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", syncEncoder.encode(JSON.stringify(rows)))));
 }
 
+function notebookPageHash(page) {
+  if (page.deleted) return "deleted";
+  return notebookRowHash(page.rows);
+}
+
 function blankNotebookRows(rows) {
   return rows.length === 0 || (rows.length === 1 && !rows[0].text && !rows[0].done && !rows[0].children.length);
 }
@@ -29,15 +34,15 @@ async function mergeNotebookPages(base, local, remote) {
   for (const title of titles) {
     const left = localByTitle.get(title);
     const right = remoteByTitle.get(title);
-    const [leftHash, rightHash] = await Promise.all([left && notebookRowHash(left.rows), right && notebookRowHash(right.rows)]);
+    const [leftHash, rightHash] = await Promise.all([left && notebookPageHash(left), right && notebookPageHash(right)]);
     let page = right ?? left;
     let hash = rightHash ?? leftHash;
     let conflict;
     if (left && right && leftHash !== rightHash && leftHash !== base.get(title)) {
-      if (rightHash === base.get(title) || (!base.has(title) && blankNotebookRows(right.rows))) {
+      if (rightHash === base.get(title) || left.deleted || (!right.deleted && !base.has(title) && blankNotebookRows(right.rows))) {
         page = left;
         hash = leftHash;
-      } else if (base.has(title) || !blankNotebookRows(left.rows)) {
+      } else if (!right.deleted && (base.has(title) || !blankNotebookRows(left.rows))) {
         // Keep both edits when devices changed the same page since their last sync.
         for (let attempt = 1; !conflict; attempt++) {
           const suffix = `（同步副本 ${leftHash.slice(0, 12)}${attempt > 1 ? `-${attempt}` : ""}）`;
@@ -46,7 +51,7 @@ async function mergeNotebookPages(base, local, remote) {
             reservedTitles.add(copyTitle);
             conflict = { title: copyTitle, rows: left.rows };
           } else if ([localByTitle.get(copyTitle), remoteByTitle.get(copyTitle)].some(copy =>
-            copy && JSON.stringify(copy.rows) === JSON.stringify(left.rows))) {
+            copy && !copy.deleted && JSON.stringify(copy.rows) === JSON.stringify(left.rows))) {
             break;
           }
         }
@@ -59,7 +64,7 @@ async function mergeNotebookPages(base, local, remote) {
       hashes.set(conflict.title, leftHash);
     }
   }
-  return { pages, hashes };
+  return { pages: pages.filter(page => !page.deleted).concat(pages.filter(page => page.deleted)), hashes };
 }
 
 async function notebookCloudCredentials(code) {
@@ -79,12 +84,13 @@ function parseCloudNotebook(text) {
     return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
       typeof row.done === "boolean" && validRows(row.children, depth + 1));
   }
-  if (data?.version !== 1 || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
+    if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
     titles.add(page.title);
     return true;
   })) throw new Error("云端提纲格式有误，已保留本机内容。");
-  return data.pages;
+  return data;
 }
 
 async function openNotebookCloud(code, modules) {
@@ -109,7 +115,7 @@ async function openNotebookCloud(code, modules) {
 
   return (base, local) => runTransaction(db, async transaction => {
     const snapshot = await transaction.get(reference);
-    let remote = [];
+    let remote = { version: 1, pages: [] };
     if (snapshot.exists()) {
       const envelope = snapshot.data();
       if (envelope.kind !== "thoughts-and-goals-v1") throw new Error("云端同步空间格式不匹配。");
@@ -117,9 +123,10 @@ async function openNotebookCloud(code, modules) {
         credentials.key, envelope.notebook.toUint8Array());
       remote = parseCloudNotebook(new TextDecoder().decode(plaintext));
     }
-    const merged = await mergeNotebookPages(base, local, remote);
-    if (JSON.stringify(merged.pages) !== JSON.stringify(remote)) {
-      const plaintext = syncEncoder.encode(JSON.stringify({ version: 1, pages: merged.pages }));
+    const merged = await mergeNotebookPages(base, local, remote.pages);
+    if (JSON.stringify(merged.pages) !== JSON.stringify(remote.pages)) {
+      const version = remote.version === 2 || merged.pages.some(page => page.deleted) ? 2 : 1;
+      const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, credentials.key, plaintext);

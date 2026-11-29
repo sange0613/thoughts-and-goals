@@ -30,39 +30,50 @@
   summary.utility-button { list-style: none; }
   summary.utility-button::-webkit-details-marker { display: none; }
   .sync-panel { position: absolute; z-index: 2; bottom: 100%; left: 0; width: min(305px, calc(100vw - 24px)); padding: 14px; background: #fff; border: 1px solid #dce2da; border-radius: 8px; box-shadow: 0 6px 24px #26302613; }
+  details:not([open]) > .sync-panel { display: none; }
   .sync-panel form:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .sync-panel input { min-width: 0; flex: 1 1 130px; padding: 6px 8px; border: 1px solid #d2dad0; border-radius: 5px; font: inherit; }
   .sync-panel p { margin: 6px 0; }
+  .delete-category { color: #983f2c; }
   .utility-status { overflow-wrap: anywhere; }
   .utility-status[data-error] { color: #983f2c; }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid #e4e7e2; padding-left: 13px; }
   li.level-1 { margin-bottom: 20px; }
   li.level-2 { margin-top: 4px; }
-  .line { display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
+  .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
   .line:hover, .line:focus-within { background: #f6f7f5; }
   .mark { flex: 0 0 18px; width: 18px; height: 38px; min-height: 38px; padding: 0; border: 0; background: none; color: #747e72; cursor: pointer; font: inherit; }
   .mark::before { content: "·"; font-size: 1.45rem; }
   .level-1 > .line .mark::before { content: "•"; font-size: .95rem; }
   .line.is-done .mark::before { content: "✓"; font-size: .85rem; }
   .line.is-done textarea { text-decoration: line-through; color: #687168; }
-  textarea { flex: 1 1 auto; min-width: 0; width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: 38px; border-radius: 0; }
+  textarea, .category-reference { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: 38px; border-radius: 0; }
+  textarea { resize: none; overflow: hidden; outline: 0; }
+  .category-reference { color: #245ea8; text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .category-reference:hover { text-decoration: underline; }
+  .line.is-done .category-reference { text-decoration: line-through; }
   textarea::placeholder { color: #70776e; }
-  .level-1 > .line textarea { font-size: 1.3rem; font-weight: 700; }
-  .level-2 > .line textarea { font-weight: 650; }
-  .actions { flex: 0 0 60px; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
+  .level-1 > .line :is(textarea, .category-reference) { font-size: 1.3rem; font-weight: 700; }
+  .level-2 > .line :is(textarea, .category-reference) { font-weight: 650; }
+  .actions { flex: 0 0 auto; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
   .line:hover .actions, .line:focus-within .actions { opacity: 1; }
   button { touch-action: manipulation; }
   .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: #60695d; cursor: pointer; font: inherit; font-size: 18px; }
   .actions button:hover, .mark:hover { background: #e9eee8; }
+  .category-picker { position: absolute; z-index: 1; top: 100%; left: 18px; width: min(300px, calc(100% - 18px)); max-height: 190px; overflow: auto; background: #fff; border: 1px solid #dce2da; border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px #26302618; font-size: .875rem; }
+  .category-option, .category-picker-empty { padding: 6px 8px; border-radius: 4px; overflow-wrap: anywhere; }
+  .category-option { cursor: pointer; }
+  .category-option:hover, .category-option[aria-selected="true"] { color: #245ea8; background: #edf3fc; }
+  .category-picker-empty { color: #636a62; }
   button:focus-visible { outline: 2px solid #496a54; outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: #4d594c; font: inherit; cursor: pointer; }
   .add-theme:hover { background: #f0f3ee; }
   @media (hover: none), (max-width: 600px) {
-    .actions { opacity: 1; flex-basis: 48px; }
+    .actions { opacity: 1; }
     .actions button { width: 24px; }
-    .line, textarea, .mark, .actions button, .add-theme { min-height: 44px; }
-    textarea { padding-block: 10px; }
+    .line, textarea, .category-reference, .mark, .actions button, .add-theme { min-height: 44px; }
+    textarea, .category-reference { padding-block: 10px; }
     .mark { flex-basis: 22px; width: 22px; }
     li > ul { margin-left: 7px; padding-left: 5px; }
   }
@@ -83,7 +94,7 @@
       </div>
     </form>
   </nav>
-  <footer class="utilities" aria-label="导入和同步">
+  <footer class="utilities" aria-label="导入、同步和设置">
     <div class="utility-row">
       <button type="button" class="utility-button" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
       <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
@@ -100,6 +111,12 @@
           <button class="utility-button" id="sync-disconnect" type="button" hidden>断开</button>
         </div>
       </details>
+      <details id="category-settings">
+        <summary class="utility-button">设置</summary>
+        <div class="sync-panel">
+          <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
+        </div>
+      </details>
     </div>
     <p class="utility-status" id="import-status" role="status"></p>
     <p class="utility-status" id="save" role="status"></p>
@@ -108,7 +125,8 @@
 <main>
   <header>
     <h1 id="page-title">思路与目标</h1>
-    <p class="hint">点一行直接写。＋添加下一级，回车新增同级，双击文字或点行首标记完成。</p>
+    <p class="hint" id="editing-hint">输入 / 选择类目。＋添加下一级，回车新增同级，点行首标记完成。</p>
+    <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
   <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
@@ -116,7 +134,7 @@
 </main>
 </div>
 <script src="document-import.js?v=2"></script>
-<script src="notebook-sync.js?v=1"></script>
+<script src="notebook-sync.js?v=2"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -132,8 +150,9 @@
 
   function parseNotebook(saved) {
     const parsed = JSON.parse(saved);
-    if (!Array.isArray(parsed?.pages) || !parsed.pages.length) return null;
-    if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0].id;
+    if (!Array.isArray(parsed?.pages)) return null;
+    if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0]?.id ?? null;
+    parsed.deletedTitles = Array.isArray(parsed.deletedTitles) ? parsed.deletedTitles : [];
     return parsed;
   }
 
@@ -147,7 +166,7 @@
     } catch {
       showStorageError();
     }
-    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }] };
+    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }], deletedTitles: [] };
   }
 
   function showStorageError() {
@@ -245,8 +264,11 @@
 
   function focusRow(item) {
     const field = item.querySelector("textarea");
-    field.focus();
-    fit(field);
+    if (field.hidden) item.querySelector(".category-reference").focus();
+    else {
+      field.focus();
+      fit(field);
+    }
   }
 
   function insertRow(siblings, list, depth, index = siblings.length) {
@@ -261,10 +283,12 @@
   function buildRow(row, siblings, list, depth) {
     const item = document.createElement("li");
     item.className = "level-" + depth;
-    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><div class="actions"><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
+    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
     const line = item.firstElementChild;
     const field = line.querySelector("textarea");
     const mark = line.querySelector(".mark");
+    const reference = line.querySelector(".category-reference");
+    const editReference = line.querySelector(".edit-reference");
     const add = line.querySelector(".add");
     const remove = line.querySelector(".remove");
     const level = names[depth - 1];
@@ -276,6 +300,91 @@
     remove.title = "删除" + level;
     mark.setAttribute("aria-label", "标记完成");
     mark.title = "标记完成或恢复";
+
+    let picker;
+    let choices = [];
+    let choiceIndex = 0;
+
+    function matchingPage() {
+      return notebook.pages.find(page => page.title === row.text.trim());
+    }
+
+    function showReference() {
+      const target = matchingPage();
+      field.hidden = Boolean(target);
+      reference.hidden = editReference.hidden = !target;
+      reference.textContent = target ? row.text : "";
+      if (!target) fit(field);
+    }
+
+    function closePicker(restoreText = false) {
+      if (!picker) return;
+      picker.remove();
+      picker = undefined;
+      field.removeAttribute("aria-controls");
+      field.removeAttribute("aria-activedescendant");
+      if (restoreText) field.value = row.text;
+    }
+
+    function chooseCategory(page) {
+      row.text = field.value = page.title;
+      closePicker();
+      showReference();
+      reference.focus();
+      save();
+    }
+
+    function highlightChoice(index, scroll = false) {
+      choiceIndex = index;
+      const options = Array.from(picker.querySelectorAll('[role="option"]'));
+      options.forEach((option, position) => option.setAttribute("aria-selected", String(position === index)));
+      const option = options[index];
+      if (option) {
+        field.setAttribute("aria-activedescendant", option.id);
+        if (scroll) option.scrollIntoView({ block: "nearest" });
+      } else field.removeAttribute("aria-activedescendant");
+    }
+
+    function showPicker(query) {
+      if (!picker) {
+        picker = document.createElement("div");
+        picker.id = "category-picker";
+        picker.className = "category-picker";
+        picker.setAttribute("role", "listbox");
+        picker.setAttribute("aria-label", "选择类目");
+        picker.addEventListener("mousedown", event => event.preventDefault());
+        line.append(picker);
+        field.setAttribute("aria-controls", picker.id);
+      }
+      choices = notebook.pages.filter(page => page.title.toLowerCase().includes(query.trim().toLowerCase()));
+      const options = choices.map((page, index) => {
+        const option = document.createElement("div");
+        option.id = `${picker.id}-${index}`;
+        option.className = "category-option";
+        option.setAttribute("role", "option");
+        option.textContent = page.title;
+        option.addEventListener("click", () => chooseCategory(page));
+        return option;
+      });
+      if (!options.length) {
+        const empty = document.createElement("div");
+        empty.className = "category-picker-empty";
+        empty.setAttribute("role", "status");
+        empty.textContent = "没有匹配的类目";
+        options.push(empty);
+      }
+      picker.replaceChildren(...options);
+      highlightChoice(0);
+    }
+
+    reference.addEventListener("click", () => selectPage(matchingPage()?.id));
+    editReference.addEventListener("click", () => {
+      field.hidden = false;
+      reference.hidden = editReference.hidden = true;
+      field.focus();
+      field.select();
+      fit(field);
+    });
 
     function renderDone() {
       line.classList.toggle("is-done", row.done);
@@ -289,6 +398,7 @@
     }
 
     renderDone();
+    showReference();
     mark.addEventListener("click", toggle);
     field.addEventListener("dblclick", event => {
       event.preventDefault();
@@ -296,12 +406,37 @@
       toggle();
     });
     field.addEventListener("input", () => {
+      const command = field.value.match(/^[/／]([^/／\r\n]*)$/u);
+      if (command) {
+        showPicker(command[1]);
+        fit(field);
+        return;
+      }
+      closePicker();
       row.text = field.value;
       fit(field);
       save();
     });
+    field.addEventListener("blur", () => {
+      closePicker(true);
+      showReference();
+    });
     field.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (picker && ["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === "Escape") {
+          closePicker(true);
+          fit(field);
+        } else if (event.key === "Enter") {
+          if (choices[choiceIndex]) chooseCategory(choices[choiceIndex]);
+        } else if (choices.length) {
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          highlightChoice((choiceIndex + step + choices.length) % choices.length, true);
+        }
+        return;
+      }
+      if (event.key !== "Enter" || event.shiftKey) return;
       event.preventDefault();
       insertRow(siblings, list, depth, siblings.indexOf(row) + 1);
     });
@@ -331,6 +466,8 @@
 
   const pageList = document.querySelector("#page-list");
   const pageTitle = document.querySelector("#page-title");
+  const editingHint = document.querySelector("#editing-hint");
+  const emptyNotebook = document.querySelector("#empty-notebook");
   const addCategory = document.querySelector("#add-category");
   const pageForm = document.querySelector("#page-form");
   const categoryName = document.querySelector("#category-name");
@@ -338,6 +475,10 @@
   const importButton = document.querySelector("#import-document");
   const fileInput = document.querySelector("#document-file");
   const importStatus = document.querySelector("#import-status");
+  const categorySettings = document.querySelector("#category-settings");
+  const syncSettings = document.querySelector("#sync-settings");
+  const deleteCategory = document.querySelector("#delete-category");
+  let importing = false;
 
   function currentPage() {
     return notebook.pages.find(page => page.id === notebook.activeId);
@@ -354,38 +495,49 @@
   }
 
   function showPage(page) {
-    pageTitle.textContent = page.title;
+    pageTitle.textContent = page?.title ?? "思路与目标";
+    emptyNotebook.hidden = Boolean(page);
+    editingHint.hidden = addTheme.hidden = !page;
+    deleteCategory.disabled = !page;
+    importButton.disabled = !page || importing;
     for (const button of pageList.querySelectorAll("button")) {
-      if (button.dataset.pageId === String(page.id)) button.setAttribute("aria-current", "page");
+      if (button.dataset.pageId === String(page?.id)) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    renderOutline(page);
+    if (page) renderOutline(page);
+    else outline.replaceChildren();
   }
 
   function readSyncPages() {
-    return structuredClone(notebook.pages.map(({ title, rows }) => ({ title, rows })));
+    const pages = notebook.pages.map(({ title, rows }) => ({ title, rows }));
+    const deleted = notebook.deletedTitles.map(title => ({ title, rows: [], deleted: true }));
+    return structuredClone(pages.concat(deleted));
   }
 
-  function displayNotebookPages(pages) {
+  function displayNotebookPages(pages, deletedTitles, activeId = notebook.activeId) {
     const previous = currentPage();
+    const existingTitles = new Set(notebook.pages.map(page => page.title));
+    const titlesChanged = existingTitles.size !== pages.length || pages.some(page => !existingTitles.has(page.title));
     notebook.pages = pages;
-    if (!currentPage()) notebook.activeId = pages[0].id;
+    notebook.deletedTitles = deletedTitles;
+    notebook.activeId = pages.some(page => page.id === activeId) ? activeId : pages[0]?.id ?? null;
     pageList.replaceChildren();
     pages.forEach(addPageLink);
     const active = currentPage();
-    if (active !== previous) showPage(active);
-    else pageList.querySelector(`[data-page-id="${active.id}"]`)?.setAttribute("aria-current", "page");
+    if (active !== previous || titlesChanged) showPage(active);
+    else if (active) pageList.querySelector(`[data-page-id="${active.id}"]`)?.setAttribute("aria-current", "page");
   }
 
   async function refreshNotebookFromSameBrowser() {
     const latest = await readNotebook();
-    if (JSON.stringify(latest.pages) === JSON.stringify(notebook.pages)) return;
+    const content = ({ pages, deletedTitles }) => JSON.stringify({ pages, deletedTitles });
+    if (content(latest) === content(notebook)) return;
     await commitNotebook(async () => {
       const fresh = await readNotebook();
       const existing = new Map(notebook.pages.map(page => [page.id, page]));
       const pages = fresh.pages.map(page => JSON.stringify(existing.get(page.id)) === JSON.stringify(page)
         ? existing.get(page.id) : page);
-      if (JSON.stringify(pages) !== JSON.stringify(notebook.pages)) displayNotebookPages(pages);
+      if (content(fresh) !== content(notebook)) displayNotebookPages(pages, fresh.deletedTitles);
     });
   }
 
@@ -394,19 +546,20 @@
     return commitNotebook(async () => {
       if (!isCurrent()) return false;
       const current = readSyncPages();
-      const beforeHashes = await Promise.all(before.map(async page => [page.title, await notebookRowHash(page.rows)]));
+      const beforeHashes = await Promise.all(before.map(async page => [page.title, await notebookPageHash(page)]));
       const { pages: merged } = await mergeNotebookPages(new Map(beforeHashes), current, remote);
       const needsPush = JSON.stringify(merged) !== JSON.stringify(remote);
       if (!isCurrent() || JSON.stringify(merged) === JSON.stringify(current)) return needsPush;
 
       const existing = new Map(notebook.pages.map(page => [page.title, page]));
-      const pages = merged.map(({ title, rows }) => {
+      const deletedTitles = merged.filter(page => page.deleted).map(page => page.title);
+      const pages = merged.filter(page => !page.deleted).map(({ title, rows }) => {
         const page = existing.get(title);
         return JSON.stringify(page?.rows) === JSON.stringify(rows) ? page :
           { id: page?.id ?? crypto.randomUUID(), title, rows };
       });
-      if (!(await save({ ...notebook, pages }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
-      displayNotebookPages(pages);
+      if (!(await save({ ...notebook, pages, deletedTitles }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
+      displayNotebookPages(pages, deletedTitles);
       return needsPush;
     });
   }
@@ -432,16 +585,21 @@
     button.className = "add-theme page-link";
     button.dataset.pageId = page.id;
     button.textContent = page.title;
-    button.addEventListener("click", () => {
-      if (notebook.activeId === page.id) return;
-      notebook.activeId = page.id;
-      save();
-      closePageForm();
-      showPage(page);
-    });
+    button.addEventListener("click", () => selectPage(page.id));
     item.append(button);
     pageList.append(item);
     return button;
+  }
+
+  function selectPage(id) {
+    if (notebook.activeId === id) return;
+    const page = notebook.pages.find(item => item.id === id);
+    if (!page) return;
+    notebook.activeId = id;
+    save();
+    closePageForm();
+    showPage(page);
+    pageList.querySelector('[aria-current="page"]')?.focus();
   }
 
   function closePageForm() {
@@ -469,17 +627,43 @@
       categoryName.reportValidity();
       return;
     }
-    const button = await commitNotebook(async () => {
+    const created = await commitNotebook(async () => {
       const page = { id: crypto.randomUUID(), title, rows: [makeRow()] };
-      if (!(await save({ activeId: page.id, pages: notebook.pages.concat(page) }))) return;
-      notebook.pages.push(page);
-      notebook.activeId = page.id;
-      const button = addPageLink(page);
+      const pages = [...notebook.pages, page];
+      const deletedTitles = notebook.deletedTitles.filter(deleted => deleted !== title);
+      if (!(await save({ activeId: page.id, pages, deletedTitles }))) return false;
       closePageForm();
-      showPage(page);
-      return button;
+      displayNotebookPages(pages, deletedTitles, page.id);
+      return true;
     });
-    button?.focus();
+    if (created) pageList.querySelector('[aria-current="page"]')?.focus();
+  });
+
+  categorySettings.addEventListener("toggle", () => {
+    if (categorySettings.open) syncSettings.open = false;
+  });
+  syncSettings.addEventListener("toggle", () => {
+    if (syncSettings.open) categorySettings.open = false;
+  });
+  deleteCategory.addEventListener("click", async () => {
+    const page = currentPage();
+    if (!page || !window.confirm(`删除「${page.title}」及其全部内容？`)) return;
+    const removed = await commitNotebook(async () => {
+      const index = notebook.pages.findIndex(item => item.id === page.id);
+      if (index === -1) return false;
+      const pages = notebook.pages.filter(item => item.id !== page.id);
+      const nextPage = pages[index] ?? pages[index - 1];
+      const activeId = currentPage()?.id === page.id ? nextPage?.id ?? null : notebook.activeId;
+      const deletedTitles = notebook.deletedTitles.concat(page.title);
+      if (!(await save({ activeId, pages, deletedTitles }))) return false;
+      closePageForm();
+      displayNotebookPages(pages, deletedTitles, activeId);
+      return true;
+    });
+    if (removed) {
+      categorySettings.open = false;
+      (pageList.querySelector('[aria-current="page"]') ?? addCategory).focus();
+    }
   });
 
   async function initializeNotebook() {
@@ -512,22 +696,26 @@
     if (!file) return;
 
     const page = currentPage();
+    if (!page) return;
+    importing = true;
     importButton.disabled = true;
     importStatus.removeAttribute("data-error");
     importStatus.textContent = "正在读取文档…";
     try {
       const imported = await readDocumentOutline(file, makeRow, names.length);
       await commitNotebook(async () => {
-        const { rows } = page;
+        const target = notebook.pages.find(item => item.id === page.id);
+        if (!target) throw new DocumentImportError("要导入的类目已删除。");
+        const { rows } = target;
         const replacePlaceholder = rows.length === 1 && !rows[0].text &&
           !rows[0].done && rows[0].children.length === 0;
         const nextRows = replacePlaceholder ? imported : rows.concat(imported);
-        const pages = notebook.pages.map(item => item === page ? { ...page, rows: nextRows } : item);
+        const pages = notebook.pages.map(item => item === target ? { ...target, rows: nextRows } : item);
         if (!(await save({ ...notebook, pages }))) throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");
 
         if (replacePlaceholder) rows.length = 0;
         rows.push(...imported);
-        if (page === currentPage()) {
+        if (target === currentPage()) {
           if (replacePlaceholder) outline.replaceChildren();
           const items = imported.map(row => buildRow(row, rows, outline, 1));
           outline.append(...items);
@@ -540,7 +728,8 @@
       importStatus.textContent = error instanceof DocumentImportError ? error.message :
         "无法读取这个文件。请选择有效的 .docx、.md、.txt 或提纲 .json 文件。";
     } finally {
-      importButton.disabled = false;
+      importing = false;
+      importButton.disabled = !currentPage();
     }
   });
 </script>
