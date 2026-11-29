@@ -95,6 +95,7 @@
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
   const storageKey = "thoughts-goals-pages-v1";
+  const workspace = document.querySelector(".workspace");
   const outline = document.querySelector("#outline");
   const status = document.querySelector("#save");
   const addTheme = document.querySelector("#add-theme");
@@ -103,17 +104,18 @@
     return { text, done: false, children };
   }
 
-  function readNotebook() {
+  function parseNotebook(saved) {
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed?.pages) || !parsed.pages.length) return null;
+    if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0].id;
+    return parsed;
+  }
+
+  function readLocalNotebook() {
     let rows = [makeRow()];
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed?.pages) && parsed.pages.length) {
-          if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0].id;
-          return parsed;
-        }
-      }
+      const saved = parseNotebook(localStorage.getItem(storageKey));
+      if (saved) return saved;
       const legacyRows = JSON.parse(localStorage.getItem(legacyStorageKey));
       if (Array.isArray(legacyRows)) rows = legacyRows;
     } catch {
@@ -127,11 +129,59 @@
     status.setAttribute("data-error", "");
   }
 
-  const notebook = readNotebook();
+  let notebook;
+  let database;
+  let useDatabase = false;
 
-  function save(nextNotebook = notebook) {
+  function openNotebookDatabase() {
+    database ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open("thoughts-and-goals", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("notebook");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Notebook storage is blocked"));
+    });
+    return database;
+  }
+
+  async function accessNotebookDatabase(serialized) {
+    const db = await openNotebookDatabase();
+    return new Promise((resolve, reject) => {
+      const reading = serialized === undefined;
+      const transaction = db.transaction("notebook", reading ? "readonly" : "readwrite");
+      const store = transaction.objectStore("notebook");
+      const request = reading ? store.get(storageKey) : store.put(serialized, storageKey);
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
+  async function readNotebook() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(nextNotebook));
+      const saved = parseNotebook((await accessNotebookDatabase()) ?? null);
+      if (saved) {
+        useDatabase = true;
+        return saved;
+      }
+    } catch {
+      // An unavailable backup store still allows the existing local storage to work.
+    }
+    return readLocalNotebook();
+  }
+
+  async function save(nextNotebook = notebook) {
+    try {
+      const serialized = JSON.stringify(nextNotebook);
+      if (!useDatabase) {
+        try {
+          localStorage.setItem(storageKey, serialized);
+        } catch {
+          await accessNotebookDatabase(serialized);
+          useDatabase = true;
+        }
+      } else {
+        await accessNotebookDatabase(serialized);
+      }
       if (status.hasAttribute("data-error")) {
         status.textContent = "自动保存在此浏览器";
         status.removeAttribute("data-error");
@@ -141,6 +191,21 @@
       showStorageError();
       return false;
     }
+  }
+
+  let pendingChange = Promise.resolve();
+
+  function commitNotebook(change) {
+    const result = pendingChange.then(async () => {
+      workspace.inert = true;
+      try {
+        return await change();
+      } finally {
+        workspace.inert = false;
+      }
+    });
+    pendingChange = result.catch(() => {});
+    return result;
   }
 
   function fit(field) {
@@ -303,7 +368,7 @@
     addCategory.focus();
   });
   categoryName.addEventListener("input", () => categoryName.setCustomValidity(""));
-  pageForm.addEventListener("submit", event => {
+  pageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const title = categoryName.value.trim();
     if (!title || notebook.pages.some(page => page.title === title)) {
@@ -311,18 +376,31 @@
       categoryName.reportValidity();
       return;
     }
-    const page = { id: notebook.pages.at(-1).id + 1, title, rows: [makeRow()] };
-    if (!save({ activeId: page.id, pages: notebook.pages.concat(page) })) return;
-    notebook.pages.push(page);
-    notebook.activeId = page.id;
-    const button = addPageLink(page);
-    closePageForm();
-    showPage(page);
-    button.focus();
+    const button = await commitNotebook(async () => {
+      const page = { id: notebook.pages.at(-1).id + 1, title, rows: [makeRow()] };
+      if (!(await save({ activeId: page.id, pages: notebook.pages.concat(page) }))) return;
+      notebook.pages.push(page);
+      notebook.activeId = page.id;
+      const button = addPageLink(page);
+      closePageForm();
+      showPage(page);
+      return button;
+    });
+    button?.focus();
   });
 
-  notebook.pages.forEach(addPageLink);
-  showPage(currentPage());
+  async function initializeNotebook() {
+    workspace.inert = true;
+    try {
+      notebook = await readNotebook();
+      notebook.pages.forEach(addPageLink);
+      showPage(currentPage());
+    } finally {
+      workspace.inert = false;
+    }
+  }
+
+  initializeNotebook();
   window.addEventListener("resize", fitAll);
   addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
 
@@ -338,21 +416,23 @@
     importStatus.textContent = "正在读取文档…";
     try {
       const imported = await readDocumentOutline(file, makeRow, names.length);
-      const { rows } = page;
-      const replacePlaceholder = rows.length === 1 && !rows[0].text &&
-        !rows[0].done && rows[0].children.length === 0;
-      const nextRows = replacePlaceholder ? imported : rows.concat(imported);
-      const pages = notebook.pages.map(item => item === page ? { ...page, rows: nextRows } : item);
-      if (!save({ ...notebook, pages })) throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");
+      await commitNotebook(async () => {
+        const { rows } = page;
+        const replacePlaceholder = rows.length === 1 && !rows[0].text &&
+          !rows[0].done && rows[0].children.length === 0;
+        const nextRows = replacePlaceholder ? imported : rows.concat(imported);
+        const pages = notebook.pages.map(item => item === page ? { ...page, rows: nextRows } : item);
+        if (!(await save({ ...notebook, pages }))) throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");
 
-      if (replacePlaceholder) rows.length = 0;
-      rows.push(...imported);
-      if (page === currentPage()) {
-        if (replacePlaceholder) outline.replaceChildren();
-        const items = imported.map(row => buildRow(row, rows, outline, 1));
-        outline.append(...items);
-        fitAll();
-      }
+        if (replacePlaceholder) rows.length = 0;
+        rows.push(...imported);
+        if (page === currentPage()) {
+          if (replacePlaceholder) outline.replaceChildren();
+          const items = imported.map(row => buildRow(row, rows, outline, 1));
+          outline.append(...items);
+          fitAll();
+        }
+      });
       importStatus.textContent = `已将 ${file.name} 导入「${page.title}」，新增 ${imported.length} 个主题。`;
     } catch (error) {
       importStatus.setAttribute("data-error", "");
