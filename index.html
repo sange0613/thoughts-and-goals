@@ -5,70 +5,144 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>思路与目标</title>
+<script>
+  const appearanceKey = "thoughts-goals-appearance-v1";
+  const systemAppearance = matchMedia("(prefers-color-scheme: dark)");
+  const normalizeAppearance = value => value === "light" || value === "dark" ? value : "system";
+  let appearance = "system";
+  try { appearance = normalizeAppearance(localStorage.getItem(appearanceKey)); } catch { /* Use the system setting until the notebook opens. */ }
+
+  function applyAppearance() {
+    const dark = appearance === "dark" || (appearance === "system" && systemAppearance.matches);
+    document.documentElement.dataset.appearance = dark ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]').content = dark ? "#1b1d1b" : "#ffffff";
+  }
+
+  applyAppearance();
+  systemAppearance.addEventListener("change", applyAppearance);
+</script>
 <style>
+  :root {
+    color-scheme: light;
+    --canvas: #fff;
+    --sidebar: #f6f7f5;
+    --panel: #fff;
+    --text: #252824;
+    --muted: #636a62;
+    --subtle: #666d64;
+    --placeholder: #70776e;
+    --mark: #747e72;
+    --done: #687168;
+    --action: #60695d;
+    --button: #4d594c;
+    --border: #e4e7e2;
+    --input-border: #d2dad0;
+    --panel-border: #dce2da;
+    --hover: #e8ece6;
+    --row-hover: #f6f7f5;
+    --action-hover: #e9eee8;
+    --button-hover: #f0f3ee;
+    --selected: #e4ebe2;
+    --selected-text: #263d2e;
+    --link: #245ea8;
+    --link-hover: #edf3fc;
+    --focus: #496a54;
+    --danger: #983f2c;
+    --shadow: #26302618;
+  }
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+    --canvas: #1b1d1b;
+    --sidebar: #222522;
+    --panel: #292d29;
+    --text: #e9eee7;
+    --muted: #adb6aa;
+    --subtle: #a1ac9f;
+    --placeholder: #a1aa9e;
+    --mark: #a1ae9e;
+    --done: #9da99b;
+    --action: #bac4b8;
+    --button: #c0cdbd;
+    --border: #3a4239;
+    --input-border: #505a4f;
+    --panel-border: #424c41;
+    --hover: #353d34;
+    --row-hover: #252925;
+    --action-hover: #363e35;
+    --button-hover: #2d382d;
+    --selected: #35453a;
+    --selected-text: #d9eedc;
+    --link: #9cc7ff;
+    --link-hover: #2c3c52;
+    --focus: #a3c8ac;
+    --danger: #f3ae9e;
+    --shadow: #0005;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #252824; background: #fff; font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
+  body { margin: 0; color: var(--text); background: var(--canvas); font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
   .workspace { display: grid; grid-template-columns: clamp(108px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
-  .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #f6f7f5; border-right: 1px solid #e4e7e2; padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 10px; }
+  .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 10px; }
   .sidebar nav { min-height: 0; overflow: auto; }
-  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .875rem; color: #636a62; }
+  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .875rem; color: var(--muted); }
   .page-list { display: grid; gap: 3px; }
   .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
-  .page-link[aria-current="page"] { color: #263d2e; background: #e4ebe2; font-weight: 650; }
-  .page-form input { width: 100%; border: 1px solid #d2dad0; border-radius: 5px; background: #fff; padding: 6px 8px; font: inherit; }
+  .page-link[aria-current="page"] { color: var(--selected-text); background: var(--selected); font-weight: 650; }
+  .page-form input, .sync-panel input, .appearance-setting select { border: 1px solid var(--input-border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 6px 8px; font: inherit; }
+  .page-form input { width: 100%; }
   .page-form-actions { display: flex; flex-wrap: wrap; }
   main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
   header { margin-bottom: 31px; }
   h1 { margin: 0 0 6px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; overflow-wrap: anywhere; }
   p { margin: 0; }
-  .hint { color: #636a62; font-size: .875rem; }
-  .utilities { position: relative; margin-top: auto; padding-top: 8px; color: #666d64; font-size: .75rem; }
+  .hint { color: var(--muted); font-size: .875rem; }
+  .utilities { position: relative; margin-top: auto; padding-top: 8px; color: var(--subtle); font-size: .75rem; }
   .utility-row { display: flex; flex-wrap: wrap; align-items: center; }
   .utility-button { border: 0; border-radius: 5px; background: transparent; color: inherit; padding: 6px; font: inherit; cursor: pointer; }
-  .utility-button:hover, .utility-button:focus-visible { background: #e8ece6; }
+  .utility-button:hover, .utility-button:focus-visible { background: var(--hover); }
   .utility-button:disabled { opacity: .6; cursor: default; }
   summary.utility-button { list-style: none; }
   summary.utility-button::-webkit-details-marker { display: none; }
-  .sync-panel { position: absolute; z-index: 2; bottom: 100%; left: 0; width: min(305px, calc(100vw - 24px)); padding: 14px; background: #fff; border: 1px solid #dce2da; border-radius: 8px; box-shadow: 0 6px 24px #26302613; }
+  .sync-panel { position: absolute; z-index: 2; bottom: 100%; left: 0; width: min(305px, calc(100vw - 24px)); padding: 14px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; box-shadow: 0 6px 24px var(--shadow); }
   details:not([open]) > .sync-panel { display: none; }
   .sync-panel form:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .sync-panel input { min-width: 0; flex: 1 1 130px; padding: 6px 8px; border: 1px solid #d2dad0; border-radius: 5px; font: inherit; }
+  .sync-panel input { min-width: 0; flex: 1 1 130px; }
   .sync-panel p { margin: 6px 0; }
-  .delete-category { color: #983f2c; }
+  .appearance-setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 0 6px 8px; border-bottom: 1px solid var(--border); }
+  .delete-category { color: var(--danger); }
   .utility-status { overflow-wrap: anywhere; }
-  .utility-status[data-error] { color: #983f2c; }
+  .utility-status[data-error] { color: var(--danger); }
   ul { list-style: none; padding: 0; margin: 0; }
-  li > ul { margin-left: 13px; border-left: 1px solid #e4e7e2; padding-left: 13px; }
+  li > ul { margin-left: 13px; border-left: 1px solid var(--border); padding-left: 13px; }
   li.level-1 { margin-bottom: 20px; }
   li.level-2 { margin-top: 4px; }
   .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
-  .line:hover, .line:focus-within { background: #f6f7f5; }
-  .mark { flex: 0 0 18px; width: 18px; height: 38px; min-height: 38px; padding: 0; border: 0; background: none; color: #747e72; cursor: pointer; font: inherit; }
+  .line:hover, .line:focus-within { background: var(--row-hover); }
+  .mark { flex: 0 0 18px; width: 18px; height: 38px; min-height: 38px; padding: 0; border: 0; background: none; color: var(--mark); cursor: pointer; font: inherit; }
   .mark::before { content: "·"; font-size: 1.45rem; }
   .level-1 > .line .mark::before { content: "•"; font-size: .95rem; }
   .line.is-done .mark::before { content: "✓"; font-size: .85rem; }
-  .line.is-done textarea { text-decoration: line-through; color: #687168; }
+  .line.is-done textarea { text-decoration: line-through; color: var(--done); }
   textarea, .category-reference { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: 38px; border-radius: 0; }
   textarea { resize: none; overflow: hidden; outline: 0; }
-  .category-reference { color: #245ea8; text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .category-reference { color: var(--link); text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
   .category-reference:hover { text-decoration: underline; }
   .line.is-done .category-reference { text-decoration: line-through; }
-  textarea::placeholder { color: #70776e; }
+  textarea::placeholder { color: var(--placeholder); }
   .level-1 > .line :is(textarea, .category-reference) { font-size: 1.3rem; font-weight: 700; }
   .level-2 > .line :is(textarea, .category-reference) { font-weight: 650; }
   .actions { flex: 0 0 auto; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
   .line:hover .actions, .line:focus-within .actions { opacity: 1; }
   button { touch-action: manipulation; }
-  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: #60695d; cursor: pointer; font: inherit; font-size: 18px; }
-  .actions button:hover, .mark:hover { background: #e9eee8; }
-  .category-picker { position: absolute; z-index: 1; top: 100%; left: 18px; width: min(300px, calc(100% - 18px)); max-height: 190px; overflow: auto; background: #fff; border: 1px solid #dce2da; border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px #26302618; font-size: .875rem; }
+  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: var(--action); cursor: pointer; font: inherit; font-size: 18px; }
+  .actions button:hover, .mark:hover { background: var(--action-hover); }
+  .category-picker { position: absolute; z-index: 1; top: 100%; left: 18px; width: min(300px, calc(100% - 18px)); max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px var(--shadow); font-size: .875rem; }
   .category-option, .category-picker-empty { padding: 6px 8px; border-radius: 4px; overflow-wrap: anywhere; }
   .category-option { cursor: pointer; }
-  .category-option:hover, .category-option[aria-selected="true"] { color: #245ea8; background: #edf3fc; }
-  .category-picker-empty { color: #636a62; }
-  button:focus-visible { outline: 2px solid #496a54; outline-offset: -2px; }
-  .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: #4d594c; font: inherit; cursor: pointer; }
-  .add-theme:hover { background: #f0f3ee; }
+  .category-option:hover, .category-option[aria-selected="true"] { color: var(--link); background: var(--link-hover); }
+  .category-picker-empty { color: var(--muted); }
+  :is(button, select):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: var(--button); font: inherit; cursor: pointer; }
+  .add-theme:hover { background: var(--button-hover); }
   @media (hover: none), (max-width: 600px) {
     .actions { opacity: 1; }
     .actions button { width: 24px; }
@@ -114,6 +188,14 @@
       <details id="category-settings">
         <summary class="utility-button">设置</summary>
         <div class="sync-panel">
+          <label class="appearance-setting">外观
+            <select id="appearance">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+          <p class="utility-status" id="appearance-status" role="status" data-error hidden></p>
           <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
           <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
           <form id="rename-category-form" hidden>
@@ -499,7 +581,47 @@
   const renameForm = document.querySelector("#rename-category-form");
   const newCategoryName = document.querySelector("#new-category-name");
   const cancelRename = document.querySelector("#cancel-rename");
+  const appearanceControl = document.querySelector("#appearance");
+  const appearanceStatus = document.querySelector("#appearance-status");
+  let appearanceRevision = 0;
   let importing = false;
+
+  function showAppearance(value) {
+    appearance = normalizeAppearance(value);
+    appearanceControl.value = appearance;
+    appearanceStatus.hidden = true;
+    applyAppearance();
+  }
+
+  async function restoreAppearance() {
+    const revision = appearanceRevision;
+    try {
+      const saved = await accessNotebookDatabase(undefined, appearanceKey);
+      if (saved !== undefined && revision === appearanceRevision) showAppearance(saved);
+    } catch { /* The early local preference is already in effect. */ }
+  }
+
+  showAppearance(appearance);
+  restoreAppearance();
+  appearanceControl.addEventListener("change", async () => {
+    const revision = ++appearanceRevision;
+    const value = appearanceControl.value;
+    showAppearance(value);
+    let savedLocally = false;
+    try {
+      localStorage.setItem(appearanceKey, value);
+      savedLocally = true;
+    } catch { /* The notebook database also stores this preference. */ }
+    notebookChannel?.postMessage({ appearance: value });
+    try {
+      await accessNotebookDatabase(value, appearanceKey);
+    } catch {
+      if (!savedLocally && revision === appearanceRevision) {
+        appearanceStatus.textContent = "此浏览器无法保存外观设置。";
+        appearanceStatus.hidden = false;
+      }
+    }
+  });
 
   function currentPage() {
     return notebook.pages.find(page => page.id === notebook.activeId);
@@ -757,7 +879,13 @@
       if (typeof BroadcastChannel === "function") {
         try {
           notebookChannel = new BroadcastChannel(storageKey);
-          notebookChannel.addEventListener("message", refreshNotebookFromSameBrowser);
+          notebookChannel.addEventListener("message", ({ data }) => {
+            if (data === "changed") refreshNotebookFromSameBrowser();
+            else if (typeof data?.appearance === "string") {
+              appearanceRevision++;
+              showAppearance(data.appearance);
+            }
+          });
         } catch { /* Some browser profiles disable shared channels. */ }
       }
       notebookSync = createNotebookSync({ readPages: readSyncPages, applyPages: applySyncPages,
