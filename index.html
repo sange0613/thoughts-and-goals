@@ -7,9 +7,10 @@
 <title>思路与目标</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; color: #252824; background: #fff; font: 16px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { margin: 0; color: #252824; background: #fff; font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
   .workspace { display: grid; grid-template-columns: clamp(108px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
-  .sidebar { background: #f6f7f5; border-right: 1px solid #e4e7e2; padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 20px; }
+  .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #f6f7f5; border-right: 1px solid #e4e7e2; padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 10px; }
+  .sidebar nav { min-height: 0; overflow: auto; }
   .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .875rem; color: #636a62; }
   .page-list { display: grid; gap: 3px; }
   .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -20,11 +21,20 @@
   header { margin-bottom: 31px; }
   h1 { margin: 0 0 6px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; overflow-wrap: anywhere; }
   p { margin: 0; }
-  .hint, .save { color: #636a62; font-size: .875rem; }
-  .save { margin-top: 24px; }
-  .save[data-error], .hint[data-error] { color: #983f2c; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 4px; }
-  #import-status:not(:empty) { margin-top: 8px; }
+  .hint { color: #636a62; font-size: .875rem; }
+  .utilities { position: relative; margin-top: auto; padding-top: 8px; color: #666d64; font-size: .75rem; }
+  .utility-row { display: flex; flex-wrap: wrap; align-items: center; }
+  .utility-button { border: 0; border-radius: 5px; background: transparent; color: inherit; padding: 6px; font: inherit; cursor: pointer; }
+  .utility-button:hover, .utility-button:focus-visible { background: #e8ece6; }
+  .utility-button:disabled { opacity: .6; cursor: default; }
+  summary.utility-button { list-style: none; }
+  summary.utility-button::-webkit-details-marker { display: none; }
+  .sync-panel { position: absolute; z-index: 2; bottom: 100%; left: 0; width: min(305px, calc(100vw - 24px)); padding: 14px; background: #fff; border: 1px solid #dce2da; border-radius: 8px; box-shadow: 0 6px 24px #26302613; }
+  .sync-panel form:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .sync-panel input { min-width: 0; flex: 1 1 130px; padding: 6px 8px; border: 1px solid #d2dad0; border-radius: 5px; font: inherit; }
+  .sync-panel p { margin: 6px 0; }
+  .utility-status { overflow-wrap: anywhere; }
+  .utility-status[data-error] { color: #983f2c; }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid #e4e7e2; padding-left: 13px; }
   li.level-1 { margin-bottom: 20px; }
@@ -43,7 +53,7 @@
   .actions { flex: 0 0 60px; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
   .line:hover .actions, .line:focus-within .actions { opacity: 1; }
   button { touch-action: manipulation; }
-  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: #60695d; cursor: pointer; font: 18px system-ui, sans-serif; }
+  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: #60695d; cursor: pointer; font: inherit; font-size: 18px; }
   .actions button:hover, .mark:hover { background: #e9eee8; }
   button:focus-visible { outline: 2px solid #496a54; outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: #4d594c; font: inherit; cursor: pointer; }
@@ -73,6 +83,27 @@
       </div>
     </form>
   </nav>
+  <footer class="utilities" aria-label="导入和同步">
+    <div class="utility-row">
+      <button type="button" class="utility-button" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
+      <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
+      <details id="sync-settings">
+        <summary class="utility-button">同步</summary>
+        <div class="sync-panel">
+          <p id="sync-status" class="utility-status" role="status">仅保存在此浏览器</p>
+          <form id="sync-form">
+            <input id="sync-code" type="password" aria-label="同步码" placeholder="输入同步码" autocomplete="off" spellcheck="false" required>
+            <button class="utility-button" type="submit">连接</button>
+          </form>
+          <button class="utility-button" id="use-dashboard-code" type="button" hidden>使用打卡表同步码</button>
+          <button class="utility-button" id="sync-now" type="button" hidden>立即同步</button>
+          <button class="utility-button" id="sync-disconnect" type="button" hidden>断开</button>
+        </div>
+      </details>
+    </div>
+    <p class="utility-status" id="import-status" role="status"></p>
+    <p class="utility-status" id="save" role="status"></p>
+  </footer>
 </aside>
 <main>
   <header>
@@ -80,17 +111,12 @@
     <p class="hint">点一行直接写。＋添加下一级，回车新增同级，双击文字或点行首标记完成。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
-  <div class="toolbar">
-    <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
-    <button type="button" class="add-theme" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
-    <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
-  </div>
-  <p class="hint" id="import-status" role="status"></p>
-  <p class="save" id="save" role="status">自动保存在此浏览器</p>
+  <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
 <script src="document-import.js?v=2"></script>
+<script src="notebook-sync.js?v=1"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -130,6 +156,8 @@
   }
 
   let notebook;
+  let notebookSync;
+  let notebookChannel;
   let database;
   let useDatabase = false;
 
@@ -144,13 +172,13 @@
     return database;
   }
 
-  async function accessNotebookDatabase(serialized) {
+  async function accessNotebookDatabase(serialized, key = storageKey) {
     const db = await openNotebookDatabase();
     return new Promise((resolve, reject) => {
       const reading = serialized === undefined;
       const transaction = db.transaction("notebook", reading ? "readonly" : "readwrite");
       const store = transaction.objectStore("notebook");
-      const request = reading ? store.get(storageKey) : store.put(serialized, storageKey);
+      const request = reading ? store.get(key) : store.put(serialized, key);
       transaction.oncomplete = () => resolve(request.result);
       transaction.onabort = () => reject(transaction.error);
     });
@@ -169,7 +197,7 @@
     return readLocalNotebook();
   }
 
-  async function save(nextNotebook = notebook) {
+  async function save(nextNotebook = notebook, scheduleSync = true) {
     try {
       const serialized = JSON.stringify(nextNotebook);
       if (!useDatabase) {
@@ -183,9 +211,11 @@
         await accessNotebookDatabase(serialized);
       }
       if (status.hasAttribute("data-error")) {
-        status.textContent = "自动保存在此浏览器";
+        status.textContent = "";
         status.removeAttribute("data-error");
       }
+      if (scheduleSync) notebookSync?.changed();
+      notebookChannel?.postMessage("changed");
       return true;
     } catch {
       showStorageError();
@@ -332,6 +362,69 @@
     renderOutline(page);
   }
 
+  function readSyncPages() {
+    return structuredClone(notebook.pages.map(({ title, rows }) => ({ title, rows })));
+  }
+
+  function displayNotebookPages(pages) {
+    const previous = currentPage();
+    notebook.pages = pages;
+    if (!currentPage()) notebook.activeId = pages[0].id;
+    pageList.replaceChildren();
+    pages.forEach(addPageLink);
+    const active = currentPage();
+    if (active !== previous) showPage(active);
+    else pageList.querySelector(`[data-page-id="${active.id}"]`)?.setAttribute("aria-current", "page");
+  }
+
+  async function refreshNotebookFromSameBrowser() {
+    const latest = await readNotebook();
+    if (JSON.stringify(latest.pages) === JSON.stringify(notebook.pages)) return;
+    await commitNotebook(async () => {
+      const fresh = await readNotebook();
+      const existing = new Map(notebook.pages.map(page => [page.id, page]));
+      const pages = fresh.pages.map(page => JSON.stringify(existing.get(page.id)) === JSON.stringify(page)
+        ? existing.get(page.id) : page);
+      if (JSON.stringify(pages) !== JSON.stringify(notebook.pages)) displayNotebookPages(pages);
+    });
+  }
+
+  async function applySyncPages(before, remote, isCurrent) {
+    if (JSON.stringify(before) === JSON.stringify(remote)) return JSON.stringify(readSyncPages()) !== JSON.stringify(remote);
+    return commitNotebook(async () => {
+      if (!isCurrent()) return false;
+      const current = readSyncPages();
+      const beforeHashes = await Promise.all(before.map(async page => [page.title, await notebookRowHash(page.rows)]));
+      const { pages: merged } = await mergeNotebookPages(new Map(beforeHashes), current, remote);
+      const needsPush = JSON.stringify(merged) !== JSON.stringify(remote);
+      if (!isCurrent() || JSON.stringify(merged) === JSON.stringify(current)) return needsPush;
+
+      const existing = new Map(notebook.pages.map(page => [page.title, page]));
+      const pages = merged.map(({ title, rows }) => {
+        const page = existing.get(title);
+        return JSON.stringify(page?.rows) === JSON.stringify(rows) ? page :
+          { id: page?.id ?? crypto.randomUUID(), title, rows };
+      });
+      if (!(await save({ ...notebook, pages }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
+      displayNotebookPages(pages);
+      return needsPush;
+    });
+  }
+
+  async function readSyncSettings() {
+    try {
+      const saved = await accessNotebookDatabase(undefined, notebookSyncKey);
+      if (saved !== undefined) return JSON.parse(saved);
+    } catch { /* Try the older browser store. */ }
+    return JSON.parse(localStorage.getItem(notebookSyncKey));
+  }
+
+  async function saveSyncSettings(value) {
+    const serialized = JSON.stringify(value);
+    try { await accessNotebookDatabase(serialized, notebookSyncKey); }
+    catch { localStorage.setItem(notebookSyncKey, serialized); }
+  }
+
   function addPageLink(page) {
     const item = document.createElement("li");
     const button = document.createElement("button");
@@ -377,7 +470,7 @@
       return;
     }
     const button = await commitNotebook(async () => {
-      const page = { id: notebook.pages.at(-1).id + 1, title, rows: [makeRow()] };
+      const page = { id: crypto.randomUUID(), title, rows: [makeRow()] };
       if (!(await save({ activeId: page.id, pages: notebook.pages.concat(page) }))) return;
       notebook.pages.push(page);
       notebook.activeId = page.id;
@@ -395,6 +488,14 @@
       notebook = await readNotebook();
       notebook.pages.forEach(addPageLink);
       showPage(currentPage());
+      if (typeof BroadcastChannel === "function") {
+        try {
+          notebookChannel = new BroadcastChannel(storageKey);
+          notebookChannel.addEventListener("message", refreshNotebookFromSameBrowser);
+        } catch { /* Some browser profiles disable shared channels. */ }
+      }
+      notebookSync = createNotebookSync({ readPages: readSyncPages, applyPages: applySyncPages,
+        readSettings: readSyncSettings, saveSettings: saveSyncSettings });
     } finally {
       workspace.inert = false;
     }
