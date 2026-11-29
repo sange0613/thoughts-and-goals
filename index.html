@@ -118,6 +118,7 @@
   .utility-status[data-error] { color: var(--danger); }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid var(--border); padding-left: 13px; }
+  li:not(.level-1, .level-2) > ul { margin-left: 7px; padding-left: 7px; }
   li.level-1 { margin-bottom: 20px; }
   li.level-2 { margin-top: 4px; }
   .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
@@ -168,6 +169,7 @@
     textarea, .category-reference { padding-block: 10px; }
     .mark { flex-basis: 22px; width: 22px; }
     li > ul { margin-left: 7px; padding-left: 5px; }
+    li:not(.level-1, .level-2) > ul { margin-left: 4px; padding-left: 4px; }
   }
 </style>
 </head>
@@ -236,13 +238,13 @@
     <p class="hint" id="editing-hint">输入 / 选择类目。＋添加下一级，回车新增同级，点行首标记完成。</p>
     <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
-  <ul id="outline" aria-label="主题、内容和详细内容"></ul>
+    <ul id="outline" aria-label="提纲"></ul>
   <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
 <script src="document-import.js?v=2"></script>
-<script src="notebook-sync.js?v=3"></script>
+<script src="notebook-sync.js?v=4"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -405,7 +407,7 @@
     const editReference = line.querySelector(".edit-reference");
     const add = line.querySelector(".add");
     const remove = line.querySelector(".remove");
-    const level = names[depth - 1];
+    const level = names[depth - 1] ?? `第 ${depth} 级子项`;
     const children = document.createElement("ul");
     field.value = row.text;
     field.placeholder = level;
@@ -559,8 +561,8 @@
       event.preventDefault();
       insertRow(siblings, list, depth, siblings.indexOf(row) + 1);
     });
-    if (depth < names.length) {
-      const childName = names[depth];
+    if (depth < notebookMaxDepth) {
+      const childName = names[depth] ?? "子项";
       item.append(children);
       add.setAttribute("aria-label", "新增" + childName);
       add.title = "新增" + childName;
@@ -939,7 +941,7 @@
     importStatus.removeAttribute("data-error");
     importStatus.textContent = "正在读取文档…";
     try {
-      const parsed = await readDocumentOutline(file, makeRow, names.length);
+      const parsed = await readDocumentOutline(file, makeRow, notebookMaxDepth);
       const title = await commitNotebook(async () => {
         const imported = updateCategoryReferences(parsed, currentTitleResolver());
         const target = notebook.pages.find(item => item.id === page.id);
