@@ -1,6 +1,5 @@
 const dashboardSyncKey = "project-suite-sync-code-v1";
 const notebookSyncKey = "thoughts-goals-sync-v1";
-const notebookMaxDepth = 12;
 const syncEncoder = new TextEncoder();
 
 function normalizeNotebookSyncCode(value) {
@@ -132,19 +131,14 @@ async function notebookCloudCredentials(code) {
   return { id, key };
 }
 
-function hasDeepOutlineRows(rows, depth = 1) {
-  return rows.some(row => depth > 3 || hasDeepOutlineRows(row.children, depth + 1));
-}
-
 function parseCloudNotebook(text) {
   const data = JSON.parse(text);
   const titles = new Set();
-  const maxDepth = data?.version === 4 ? notebookMaxDepth : 3;
   function validRows(rows, depth = 1) {
-    return Array.isArray(rows) && rows.every(row => depth <= maxDepth && typeof row?.text === "string" &&
+    return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
       typeof row.done === "boolean" && validRows(row.children, depth + 1));
   }
-  if (![1, 2, 3, 4].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
     if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
     if (page.renamedTo !== undefined && (data.version < 3 || !page.deleted || typeof page.renamedTo !== "string" ||
@@ -190,8 +184,7 @@ async function openNotebookCloud(code, modules) {
     if (JSON.stringify(merged.pages) !== JSON.stringify(remote.pages)) {
       let version = remote.version;
       if (merged.pages.some(page => page.deleted)) version = Math.max(version, 2);
-      if (merged.pages.some(page => page.renamedTo)) version = Math.max(version, 3);
-      if (merged.pages.some(page => hasDeepOutlineRows(page.rows))) version = 4;
+      if (merged.pages.some(page => page.renamedTo)) version = 3;
       const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));
