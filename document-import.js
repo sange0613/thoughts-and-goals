@@ -2,14 +2,15 @@ class DocumentImportError extends Error {}
 
 async function readDocumentOutline(file, makeRow, maxDepth) {
   const extension = file.name.split(".").pop().toLowerCase();
-  if (!["docx", "md", "markdown", "txt"].includes(extension)) {
-    throw new DocumentImportError("请选择 Word（.docx）、Markdown（.md）或纯文本（.txt）文件。");
+  if (!["docx", "md", "markdown", "txt", "json"].includes(extension)) {
+    throw new DocumentImportError("请选择 Word（.docx）、Markdown（.md）、纯文本（.txt）或提纲（.json）文件。");
   }
   if (file.size > 20 * 1024 * 1024) {
     throw new DocumentImportError("文件超过 20 MB，请拆分后导入。");
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
+  if (extension === "json") return readJsonOutline(decodeDocumentText(bytes), maxDepth);
   const entries = extension === "docx" ? await readWordParagraphs(bytes) :
     readTextLines(decodeDocumentText(bytes), extension !== "txt");
   if (!entries.length) throw new DocumentImportError("文档里没有可导入的文字。");
@@ -48,6 +49,32 @@ async function readDocumentOutline(file, makeRow, maxDepth) {
     }
   }
   return roots;
+}
+
+function readJsonOutline(text, maxDepth) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new DocumentImportError("这个文件不是有效的 JSON。");
+  }
+  if (data?.format !== "thoughts-goals-outline" || data.version !== 1 || !Array.isArray(data.rows)) {
+    throw new DocumentImportError("这个 JSON 文件不是受支持的提纲格式。");
+  }
+  if (!data.rows.length) throw new DocumentImportError("提纲里没有可导入的内容。");
+
+  let count = 0;
+  function copyRows(rows, depth) {
+    return rows.map(row => {
+      if (typeof row?.text !== "string" || typeof row.done !== "boolean" || !Array.isArray(row.children)) {
+        throw new DocumentImportError("提纲里的条目格式有误，文档未导入。");
+      }
+      if (depth > maxDepth) throw new DocumentImportError(`提纲超过 ${maxDepth} 层，文档未导入。`);
+      if (++count > 3000) throw new DocumentImportError("提纲超过 3000 条，请拆分后导入。");
+      return { text: row.text, done: row.done, children: copyRows(row.children, depth + 1) };
+    });
+  }
+  return copyRows(data.rows, 1);
 }
 
 function decodeDocumentText(bytes) {

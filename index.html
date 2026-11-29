@@ -82,15 +82,15 @@
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
   <div class="toolbar">
     <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
-    <button type="button" class="add-theme" id="import-document" title="支持 .docx、.md、.txt">导入文档</button>
-    <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt" hidden>
+    <button type="button" class="add-theme" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
+    <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
   </div>
   <p class="hint" id="import-status" role="status"></p>
   <p class="save" id="save" role="status">自动保存在此浏览器</p>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
-<script src="document-import.js"></script>
+<script src="document-import.js?v=2"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -357,7 +357,7 @@
     } catch (error) {
       importStatus.setAttribute("data-error", "");
       importStatus.textContent = error instanceof DocumentImportError ? error.message :
-        "无法读取这个文件。请选择有效的 .docx、.md 或 .txt 文件。";
+        "无法读取这个文件。请选择有效的 .docx、.md、.txt 或提纲 .json 文件。";
     } finally {
       importButton.disabled = false;
     }
