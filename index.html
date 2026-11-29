@@ -114,7 +114,13 @@
       <details id="category-settings">
         <summary class="utility-button">设置</summary>
         <div class="sync-panel">
+          <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
           <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
+          <form id="rename-category-form" hidden>
+            <input id="new-category-name" type="text" aria-label="新类目名称" maxlength="60" required>
+            <button class="utility-button" type="submit">保存</button>
+            <button class="utility-button" id="cancel-rename" type="button">取消</button>
+          </form>
         </div>
       </details>
     </div>
@@ -134,7 +140,7 @@
 </main>
 </div>
 <script src="document-import.js?v=2"></script>
-<script src="notebook-sync.js?v=2"></script>
+<script src="notebook-sync.js?v=3"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -151,9 +157,15 @@
   function parseNotebook(saved) {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed?.pages)) return null;
-    if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0]?.id ?? null;
-    parsed.deletedTitles = Array.isArray(parsed.deletedTitles) ? parsed.deletedTitles : [];
-    return parsed;
+    const { pages, deletedTitles, removedPages } = parsed;
+    const activeId = pages.some(page => page.id === parsed.activeId) ? parsed.activeId : pages[0]?.id ?? null;
+    const removals = Array.isArray(removedPages) ? removedPages :
+      (Array.isArray(deletedTitles) ? deletedTitles.map(categoryRemoval) : []);
+    return { activeId, pages, removedPages: removals };
+  }
+
+  function categoryRemoval(title) {
+    return { title, rows: [], deleted: true };
   }
 
   function readLocalNotebook() {
@@ -166,7 +178,7 @@
     } catch {
       showStorageError();
     }
-    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }], deletedTitles: [] };
+    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }], removedPages: [] };
   }
 
   function showStorageError() {
@@ -419,6 +431,11 @@
     });
     field.addEventListener("blur", () => {
       closePicker(true);
+      const text = categoryReferenceText(row.text, currentTitleResolver());
+      if (text !== row.text) {
+        row.text = field.value = text;
+        save();
+      }
       showReference();
     });
     field.addEventListener("keydown", event => {
@@ -478,6 +495,10 @@
   const categorySettings = document.querySelector("#category-settings");
   const syncSettings = document.querySelector("#sync-settings");
   const deleteCategory = document.querySelector("#delete-category");
+  const renameCategory = document.querySelector("#rename-category");
+  const renameForm = document.querySelector("#rename-category-form");
+  const newCategoryName = document.querySelector("#new-category-name");
+  const cancelRename = document.querySelector("#cancel-rename");
   let importing = false;
 
   function currentPage() {
@@ -498,7 +519,7 @@
     pageTitle.textContent = page?.title ?? "思路与目标";
     emptyNotebook.hidden = Boolean(page);
     editingHint.hidden = addTheme.hidden = !page;
-    deleteCategory.disabled = !page;
+    deleteCategory.disabled = renameCategory.disabled = !page;
     importButton.disabled = !page || importing;
     for (const button of pageList.querySelectorAll("button")) {
       if (button.dataset.pageId === String(page?.id)) button.setAttribute("aria-current", "page");
@@ -510,16 +531,19 @@
 
   function readSyncPages() {
     const pages = notebook.pages.map(({ title, rows }) => ({ title, rows }));
-    const deleted = notebook.deletedTitles.map(title => ({ title, rows: [], deleted: true }));
-    return structuredClone(pages.concat(deleted));
+    return structuredClone(pages.concat(notebook.removedPages));
   }
 
-  function displayNotebookPages(pages, deletedTitles, activeId = notebook.activeId) {
+  function currentTitleResolver() {
+    return categoryNameResolver(notebook.pages.concat(notebook.removedPages));
+  }
+
+  function displayNotebookPages(pages, removedPages, activeId = notebook.activeId) {
     const previous = currentPage();
     const existingTitles = new Set(notebook.pages.map(page => page.title));
     const titlesChanged = existingTitles.size !== pages.length || pages.some(page => !existingTitles.has(page.title));
     notebook.pages = pages;
-    notebook.deletedTitles = deletedTitles;
+    notebook.removedPages = removedPages;
     notebook.activeId = pages.some(page => page.id === activeId) ? activeId : pages[0]?.id ?? null;
     pageList.replaceChildren();
     pages.forEach(addPageLink);
@@ -530,14 +554,14 @@
 
   async function refreshNotebookFromSameBrowser() {
     const latest = await readNotebook();
-    const content = ({ pages, deletedTitles }) => JSON.stringify({ pages, deletedTitles });
+    const content = ({ pages, removedPages }) => JSON.stringify({ pages, removedPages });
     if (content(latest) === content(notebook)) return;
     await commitNotebook(async () => {
       const fresh = await readNotebook();
       const existing = new Map(notebook.pages.map(page => [page.id, page]));
       const pages = fresh.pages.map(page => JSON.stringify(existing.get(page.id)) === JSON.stringify(page)
         ? existing.get(page.id) : page);
-      if (content(fresh) !== content(notebook)) displayNotebookPages(pages, fresh.deletedTitles);
+      if (content(fresh) !== content(notebook)) displayNotebookPages(pages, fresh.removedPages);
     });
   }
 
@@ -552,14 +576,19 @@
       if (!isCurrent() || JSON.stringify(merged) === JSON.stringify(current)) return needsPush;
 
       const existing = new Map(notebook.pages.map(page => [page.title, page]));
-      const deletedTitles = merged.filter(page => page.deleted).map(page => page.title);
+      const resolveTitle = categoryNameResolver(merged);
+      for (const page of notebook.pages) {
+        const nextTitle = resolveTitle(page.title);
+        if (!existing.has(nextTitle)) existing.set(nextTitle, page);
+      }
+      const removedPages = merged.filter(page => page.deleted);
       const pages = merged.filter(page => !page.deleted).map(({ title, rows }) => {
         const page = existing.get(title);
-        return JSON.stringify(page?.rows) === JSON.stringify(rows) ? page :
+        return page?.title === title && JSON.stringify(page.rows) === JSON.stringify(rows) ? page :
           { id: page?.id ?? crypto.randomUUID(), title, rows };
       });
-      if (!(await save({ ...notebook, pages, deletedTitles }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
-      displayNotebookPages(pages, deletedTitles);
+      if (!(await save({ ...notebook, pages, removedPages }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
+      displayNotebookPages(pages, removedPages);
       return needsPush;
     });
   }
@@ -598,6 +627,7 @@
     notebook.activeId = id;
     save();
     closePageForm();
+    categorySettings.open = false;
     showPage(page);
     pageList.querySelector('[aria-current="page"]')?.focus();
   }
@@ -630,10 +660,10 @@
     const created = await commitNotebook(async () => {
       const page = { id: crypto.randomUUID(), title, rows: [makeRow()] };
       const pages = [...notebook.pages, page];
-      const deletedTitles = notebook.deletedTitles.filter(deleted => deleted !== title);
-      if (!(await save({ activeId: page.id, pages, deletedTitles }))) return false;
+      const removedPages = notebook.removedPages.filter(page => page.title !== title);
+      if (!(await save({ activeId: page.id, pages, removedPages }))) return false;
       closePageForm();
-      displayNotebookPages(pages, deletedTitles, page.id);
+      displayNotebookPages(pages, removedPages, page.id);
       return true;
     });
     if (created) pageList.querySelector('[aria-current="page"]')?.focus();
@@ -641,10 +671,62 @@
 
   categorySettings.addEventListener("toggle", () => {
     if (categorySettings.open) syncSettings.open = false;
+    else closeRenameForm();
   });
   syncSettings.addEventListener("toggle", () => {
     if (syncSettings.open) categorySettings.open = false;
   });
+
+  function closeRenameForm() {
+    renameForm.hidden = true;
+    newCategoryName.setCustomValidity("");
+  }
+
+  renameCategory.addEventListener("click", () => {
+    const page = currentPage();
+    if (!page) return;
+    newCategoryName.value = page.title;
+    renameForm.hidden = false;
+    newCategoryName.focus();
+    newCategoryName.select();
+  });
+  cancelRename.addEventListener("click", () => {
+    closeRenameForm();
+    renameCategory.focus();
+  });
+  newCategoryName.addEventListener("input", () => newCategoryName.setCustomValidity(""));
+  renameForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const id = currentPage()?.id;
+    const title = newCategoryName.value.trim();
+    const renamed = await commitNotebook(async () => {
+      const page = notebook.pages.find(item => item.id === id);
+      if (!page) return false;
+      if (title === page.title) return true;
+      if (!title || notebook.pages.some(item => item.title === title)) {
+        newCategoryName.setCustomValidity(title ? "这个类目已存在。" : "请输入类目名称。");
+        return false;
+      }
+
+      const previousHash = await notebookPageHash(page);
+      const removal = { ...categoryRemoval(page.title), renamedTo: title, previousHash };
+      const removedPages = notebook.removedPages.filter(item => item.title !== title).concat(removal);
+      const pages = notebook.pages.map(item => {
+        const rows = updateCategoryReferences(item.rows, value => value === page.title ? title : value);
+        if (item.id === id) return { ...item, title, rows };
+        return rows === item.rows ? item : { ...item, rows };
+      });
+      if (!(await save({ ...notebook, pages, removedPages }))) return false;
+      displayNotebookPages(pages, removedPages);
+      return true;
+    });
+    if (renamed) {
+      categorySettings.open = false;
+      closeRenameForm();
+      pageList.querySelector('[aria-current="page"]')?.focus();
+    } else if (newCategoryName.validity.customError) newCategoryName.reportValidity();
+  });
+
   deleteCategory.addEventListener("click", async () => {
     const page = currentPage();
     if (!page || !window.confirm(`删除「${page.title}」及其全部内容？`)) return;
@@ -654,10 +736,10 @@
       const pages = notebook.pages.filter(item => item.id !== page.id);
       const nextPage = pages[index] ?? pages[index - 1];
       const activeId = currentPage()?.id === page.id ? nextPage?.id ?? null : notebook.activeId;
-      const deletedTitles = notebook.deletedTitles.concat(page.title);
-      if (!(await save({ activeId, pages, deletedTitles }))) return false;
+      const removedPages = notebook.removedPages.concat(categoryRemoval(notebook.pages[index].title));
+      if (!(await save({ activeId, pages, removedPages }))) return false;
       closePageForm();
-      displayNotebookPages(pages, deletedTitles, activeId);
+      displayNotebookPages(pages, removedPages, activeId);
       return true;
     });
     if (removed) {
@@ -702,8 +784,9 @@
     importStatus.removeAttribute("data-error");
     importStatus.textContent = "正在读取文档…";
     try {
-      const imported = await readDocumentOutline(file, makeRow, names.length);
-      await commitNotebook(async () => {
+      const parsed = await readDocumentOutline(file, makeRow, names.length);
+      const title = await commitNotebook(async () => {
+        const imported = updateCategoryReferences(parsed, currentTitleResolver());
         const target = notebook.pages.find(item => item.id === page.id);
         if (!target) throw new DocumentImportError("要导入的类目已删除。");
         const { rows } = target;
@@ -721,8 +804,9 @@
           outline.append(...items);
           fitAll();
         }
+        return target.title;
       });
-      importStatus.textContent = `已将 ${file.name} 导入「${page.title}」，新增 ${imported.length} 个主题。`;
+      importStatus.textContent = `已将 ${file.name} 导入「${title}」，新增 ${parsed.length} 个主题。`;
     } catch (error) {
       importStatus.setAttribute("data-error", "");
       importStatus.textContent = error instanceof DocumentImportError ? error.message :

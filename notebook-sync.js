@@ -15,8 +15,42 @@ async function notebookRowHash(rows) {
 }
 
 function notebookPageHash(page) {
-  if (page.deleted) return "deleted";
+  if (page.deleted) return page.renamedTo ? `renamed:${page.renamedTo}:${page.previousHash}` : "deleted";
   return notebookRowHash(page.rows);
+}
+
+function categoryNameResolver(pages) {
+  const currentTitles = new Set(pages.filter(page => !page.deleted).map(page => page.title));
+  const aliases = new Map(pages.filter(page => page.renamedTo).map(page => [page.title, page.renamedTo]));
+  return title => {
+    if (!aliases.has(title) || currentTitles.has(title)) return title;
+    const visited = new Set();
+    let current = title;
+    while (aliases.has(current) && !currentTitles.has(current)) {
+      if (visited.has(current)) return title;
+      visited.add(current);
+      current = aliases.get(current);
+    }
+    return current;
+  };
+}
+
+function categoryReferenceText(text, resolveTitle) {
+  const title = text.trim();
+  const nextTitle = resolveTitle(title);
+  return title === nextTitle ? text : text.replace(title, () => nextTitle);
+}
+
+function updateCategoryReferences(rows, resolveTitle) {
+  let changed = false;
+  const updated = rows.map(row => {
+    const text = categoryReferenceText(row.text, resolveTitle);
+    const children = updateCategoryReferences(row.children, resolveTitle);
+    if (text === row.text && children === row.children) return row;
+    changed = true;
+    return { ...row, text, children };
+  });
+  return changed ? updated : rows;
 }
 
 function blankNotebookRows(rows) {
@@ -29,42 +63,62 @@ async function mergeNotebookPages(base, local, remote) {
   const titles = new Set([...remoteByTitle.keys(), ...localByTitle.keys()]);
   const reservedTitles = new Set(titles);
   const pages = [];
-  const hashes = new Map();
+  const editedDuringRename = [];
+
+  function conflictCopy(title, rows, hash) {
+    for (let attempt = 1; ; attempt++) {
+      const suffix = `（同步副本 ${hash.slice(0, 12)}${attempt > 1 ? `-${attempt}` : ""}）`;
+      const copyTitle = title.slice(0, 60 - suffix.length) + suffix;
+      if (!reservedTitles.has(copyTitle)) {
+        reservedTitles.add(copyTitle);
+        return { title: copyTitle, rows };
+      }
+      if ([localByTitle.get(copyTitle), remoteByTitle.get(copyTitle)].some(copy =>
+        copy && !copy.deleted && JSON.stringify(copy.rows) === JSON.stringify(rows))) return;
+    }
+  }
 
   for (const title of titles) {
     const left = localByTitle.get(title);
     const right = remoteByTitle.get(title);
     const [leftHash, rightHash] = await Promise.all([left && notebookPageHash(left), right && notebookPageHash(right)]);
     let page = right ?? left;
-    let hash = rightHash ?? leftHash;
     let conflict;
     if (left && right && leftHash !== rightHash && leftHash !== base.get(title)) {
       if (rightHash === base.get(title) || left.deleted || (!right.deleted && !base.has(title) && blankNotebookRows(right.rows))) {
         page = left;
-        hash = leftHash;
       } else if (!right.deleted && (base.has(title) || !blankNotebookRows(left.rows))) {
         // Keep both edits when devices changed the same page since their last sync.
-        for (let attempt = 1; !conflict; attempt++) {
-          const suffix = `（同步副本 ${leftHash.slice(0, 12)}${attempt > 1 ? `-${attempt}` : ""}）`;
-          const copyTitle = title.slice(0, 60 - suffix.length) + suffix;
-          if (!reservedTitles.has(copyTitle)) {
-            reservedTitles.add(copyTitle);
-            conflict = { title: copyTitle, rows: left.rows };
-          } else if ([localByTitle.get(copyTitle), remoteByTitle.get(copyTitle)].some(copy =>
-            copy && !copy.deleted && JSON.stringify(copy.rows) === JSON.stringify(left.rows))) {
-            break;
-          }
-        }
+        conflict = conflictCopy(title, left.rows, leftHash);
       }
     }
     pages.push(page);
-    hashes.set(title, hash);
-    if (conflict) {
-      pages.push(conflict);
-      hashes.set(conflict.title, leftHash);
+    if (conflict) pages.push(conflict);
+    if (page.renamedTo) {
+      const other = page === left ? right : left;
+      const otherHash = page === left ? rightHash : leftHash;
+      if (other && !other.deleted && otherHash !== page.previousHash && otherHash !== base.get(title)) {
+        editedDuringRename.push({ title: page.renamedTo, rows: other.rows });
+      }
     }
   }
-  return { pages: pages.filter(page => !page.deleted).concat(pages.filter(page => page.deleted)), hashes };
+
+  const resolveTitle = categoryNameResolver(pages);
+  for (const edit of editedDuringRename) {
+    const title = resolveTitle(edit.title);
+    const rows = updateCategoryReferences(edit.rows, resolveTitle);
+    const current = pages.find(page => page.title === title && !page.deleted);
+    if (current && JSON.stringify(current.rows) === JSON.stringify(rows)) continue;
+    const copy = conflictCopy(title, rows, await notebookRowHash(rows));
+    if (copy) pages.push(copy);
+  }
+  const active = pages.filter(page => !page.deleted).map(page => {
+    const rows = updateCategoryReferences(page.rows, resolveTitle);
+    return rows === page.rows ? page : { ...page, rows };
+  });
+  const merged = active.concat(pages.filter(page => page.deleted));
+  const hashes = new Map(await Promise.all(merged.map(async page => [page.title, await notebookPageHash(page)])));
+  return { pages: merged, hashes };
 }
 
 async function notebookCloudCredentials(code) {
@@ -84,9 +138,12 @@ function parseCloudNotebook(text) {
     return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
       typeof row.done === "boolean" && validRows(row.children, depth + 1));
   }
-  if (![1, 2].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
     if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
+    if (page.renamedTo !== undefined && (data.version < 3 || !page.deleted || typeof page.renamedTo !== "string" ||
+      !page.renamedTo || page.renamedTo.length > 60 || page.renamedTo === page.title ||
+      typeof page.previousHash !== "string" || !/^[\da-f]{64}$/u.test(page.previousHash))) return false;
     titles.add(page.title);
     return true;
   })) throw new Error("云端提纲格式有误，已保留本机内容。");
@@ -125,7 +182,9 @@ async function openNotebookCloud(code, modules) {
     }
     const merged = await mergeNotebookPages(base, local, remote.pages);
     if (JSON.stringify(merged.pages) !== JSON.stringify(remote.pages)) {
-      const version = remote.version === 2 || merged.pages.some(page => page.deleted) ? 2 : 1;
+      let version = remote.version;
+      if (merged.pages.some(page => page.deleted)) version = Math.max(version, 2);
+      if (merged.pages.some(page => page.renamedTo)) version = 3;
       const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));
