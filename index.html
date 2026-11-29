@@ -8,13 +8,23 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; color: #252824; background: #fff; font: 16px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
-  main { max-width: 850px; min-height: 100vh; margin: auto; padding: clamp(38px, 8vw, 100px) clamp(17px, 5vw, 55px) 90px; }
+  .workspace { display: grid; grid-template-columns: clamp(108px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
+  .sidebar { background: #f6f7f5; border-right: 1px solid #e4e7e2; padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 20px; }
+  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .875rem; color: #636a62; }
+  .page-list { display: grid; gap: 3px; }
+  .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
+  .page-link[aria-current="page"] { color: #263d2e; background: #e4ebe2; font-weight: 650; }
+  .page-form input { width: 100%; border: 1px solid #d2dad0; border-radius: 5px; background: #fff; padding: 6px 8px; font: inherit; }
+  .page-form-actions { display: flex; flex-wrap: wrap; }
+  main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
   header { margin-bottom: 31px; }
-  h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; }
+  h1 { margin: 0 0 6px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; overflow-wrap: anywhere; }
   p { margin: 0; }
   .hint, .save { color: #636a62; font-size: .875rem; }
   .save { margin-top: 24px; }
-  .save[data-error] { color: #983f2c; }
+  .save[data-error], .hint[data-error] { color: #983f2c; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 4px; }
+  #import-status:not(:empty) { margin-top: 8px; }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid #e4e7e2; padding-left: 13px; }
   li.level-1 { margin-bottom: 20px; }
@@ -39,28 +49,52 @@
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: #4d594c; font: inherit; cursor: pointer; }
   .add-theme:hover { background: #f0f3ee; }
   @media (hover: none), (max-width: 600px) {
-    .actions { opacity: 1; }
-    .line, textarea, .mark, .actions button { min-height: 44px; }
+    .actions { opacity: 1; flex-basis: 48px; }
+    .actions button { width: 24px; }
+    .line, textarea, .mark, .actions button, .add-theme { min-height: 44px; }
     textarea { padding-block: 10px; }
-    .mark { flex-basis: 27px; width: 27px; }
-    li > ul { margin-left: 12px; padding-left: 6px; }
+    .mark { flex-basis: 22px; width: 22px; }
+    li > ul { margin-left: 7px; padding-left: 5px; }
   }
 </style>
 </head>
 <body>
+<div class="workspace">
+<aside class="sidebar">
+  <nav aria-labelledby="categories-heading">
+    <h2 id="categories-heading">类目</h2>
+    <ul class="page-list" id="page-list"></ul>
+    <button type="button" class="add-theme page-link" id="add-category" aria-controls="page-form" aria-expanded="false">＋ 新增类目</button>
+    <form class="page-form" id="page-form" hidden>
+      <input id="category-name" type="text" aria-label="类目名称" placeholder="类目名称" maxlength="60" required>
+      <div class="page-form-actions">
+        <button type="submit" class="add-theme">创建</button>
+        <button type="button" class="add-theme" id="cancel-category">取消</button>
+      </div>
+    </form>
+  </nav>
+</aside>
 <main>
   <header>
-    <h1>思路与目标</h1>
+    <h1 id="page-title">思路与目标</h1>
     <p class="hint">点一行直接写。＋添加下一级，回车新增同级，双击文字或点行首标记完成。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
-  <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
+  <div class="toolbar">
+    <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
+    <button type="button" class="add-theme" id="import-document" title="支持 .docx、.md、.txt">导入文档</button>
+    <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt" hidden>
+  </div>
+  <p class="hint" id="import-status" role="status"></p>
   <p class="save" id="save" role="status">自动保存在此浏览器</p>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
+</div>
+<script src="document-import.js"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
-  const storageKey = "thoughts-goals-outline-v1";
+  const legacyStorageKey = "thoughts-goals-outline-v1";
+  const storageKey = "thoughts-goals-pages-v1";
   const outline = document.querySelector("#outline");
   const status = document.querySelector("#save");
   const addTheme = document.querySelector("#add-theme");
@@ -69,17 +103,23 @@
     return { text, done: false, children };
   }
 
-  function readRows() {
+  function readNotebook() {
+    let rows = [makeRow()];
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed?.pages) && parsed.pages.length) {
+          if (!parsed.pages.some(page => page.id === parsed.activeId)) parsed.activeId = parsed.pages[0].id;
+          return parsed;
+        }
       }
+      const legacyRows = JSON.parse(localStorage.getItem(legacyStorageKey));
+      if (Array.isArray(legacyRows)) rows = legacyRows;
     } catch {
       showStorageError();
     }
-    return [makeRow()];
+    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }] };
   }
 
   function showStorageError() {
@@ -87,17 +127,19 @@
     status.setAttribute("data-error", "");
   }
 
-  const rows = readRows();
+  const notebook = readNotebook();
 
-  function save() {
+  function save(nextNotebook = notebook) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(rows));
+      localStorage.setItem(storageKey, JSON.stringify(nextNotebook));
       if (status.hasAttribute("data-error")) {
         status.textContent = "自动保存在此浏览器";
         status.removeAttribute("data-error");
       }
+      return true;
     } catch {
       showStorageError();
+      return false;
     }
   }
 
@@ -192,13 +234,134 @@
     return item;
   }
 
-  rows.forEach(row => outline.append(buildRow(row, rows, outline, 1)));
+  const pageList = document.querySelector("#page-list");
+  const pageTitle = document.querySelector("#page-title");
+  const addCategory = document.querySelector("#add-category");
+  const pageForm = document.querySelector("#page-form");
+  const categoryName = document.querySelector("#category-name");
+  const cancelCategory = document.querySelector("#cancel-category");
+  const importButton = document.querySelector("#import-document");
+  const fileInput = document.querySelector("#document-file");
+  const importStatus = document.querySelector("#import-status");
+
+  function currentPage() {
+    return notebook.pages.find(page => page.id === notebook.activeId);
+  }
+
   function fitAll() {
     outline.querySelectorAll("textarea").forEach(fit);
   }
-  fitAll();
+
+  function renderOutline(page) {
+    const items = page.rows.map(row => buildRow(row, page.rows, outline, 1));
+    outline.replaceChildren(...items);
+    fitAll();
+  }
+
+  function showPage(page) {
+    pageTitle.textContent = page.title;
+    for (const button of pageList.querySelectorAll("button")) {
+      if (button.dataset.pageId === String(page.id)) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    renderOutline(page);
+  }
+
+  function addPageLink(page) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "add-theme page-link";
+    button.dataset.pageId = page.id;
+    button.textContent = page.title;
+    button.addEventListener("click", () => {
+      if (notebook.activeId === page.id) return;
+      notebook.activeId = page.id;
+      save();
+      closePageForm();
+      showPage(page);
+    });
+    item.append(button);
+    pageList.append(item);
+    return button;
+  }
+
+  function closePageForm() {
+    pageForm.reset();
+    categoryName.setCustomValidity("");
+    pageForm.hidden = true;
+    addCategory.setAttribute("aria-expanded", "false");
+  }
+
+  addCategory.addEventListener("click", () => {
+    pageForm.hidden = false;
+    addCategory.setAttribute("aria-expanded", "true");
+    categoryName.focus();
+  });
+  cancelCategory.addEventListener("click", () => {
+    closePageForm();
+    addCategory.focus();
+  });
+  categoryName.addEventListener("input", () => categoryName.setCustomValidity(""));
+  pageForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const title = categoryName.value.trim();
+    if (!title || notebook.pages.some(page => page.title === title)) {
+      categoryName.setCustomValidity(title ? "这个类目已存在。" : "请输入类目名称。");
+      categoryName.reportValidity();
+      return;
+    }
+    const page = { id: notebook.pages.at(-1).id + 1, title, rows: [makeRow()] };
+    if (!save({ activeId: page.id, pages: notebook.pages.concat(page) })) return;
+    notebook.pages.push(page);
+    notebook.activeId = page.id;
+    const button = addPageLink(page);
+    closePageForm();
+    showPage(page);
+    button.focus();
+  });
+
+  notebook.pages.forEach(addPageLink);
+  showPage(currentPage());
   window.addEventListener("resize", fitAll);
-  addTheme.addEventListener("click", () => insertRow(rows, outline, 1));
+  addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
+
+  importButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const [file] = fileInput.files;
+    fileInput.value = "";
+    if (!file) return;
+
+    const page = currentPage();
+    importButton.disabled = true;
+    importStatus.removeAttribute("data-error");
+    importStatus.textContent = "正在读取文档…";
+    try {
+      const imported = await readDocumentOutline(file, makeRow, names.length);
+      const { rows } = page;
+      const replacePlaceholder = rows.length === 1 && !rows[0].text &&
+        !rows[0].done && rows[0].children.length === 0;
+      const nextRows = replacePlaceholder ? imported : rows.concat(imported);
+      const pages = notebook.pages.map(item => item === page ? { ...page, rows: nextRows } : item);
+      if (!save({ ...notebook, pages })) throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");
+
+      if (replacePlaceholder) rows.length = 0;
+      rows.push(...imported);
+      if (page === currentPage()) {
+        if (replacePlaceholder) outline.replaceChildren();
+        const items = imported.map(row => buildRow(row, rows, outline, 1));
+        outline.append(...items);
+        fitAll();
+      }
+      importStatus.textContent = `已将 ${file.name} 导入「${page.title}」，新增 ${imported.length} 个主题。`;
+    } catch (error) {
+      importStatus.setAttribute("data-error", "");
+      importStatus.textContent = error instanceof DocumentImportError ? error.message :
+        "无法读取这个文件。请选择有效的 .docx、.md 或 .txt 文件。";
+    } finally {
+      importButton.disabled = false;
+    }
+  });
 </script>
 </body>
 </html>
