@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>思路与目标</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #252824; background: #fff; font: 16px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 850px; min-height: 100vh; margin: auto; padding: clamp(38px, 8vw, 100px) clamp(17px, 5vw, 55px) 90px; }
+  header { margin-bottom: 31px; }
+  h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; }
+  p { margin: 0; }
+  .hint, .save { color: #636a62; font-size: .875rem; }
+  .save { margin-top: 24px; }
+  .save[data-error] { color: #983f2c; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li > ul { margin-left: 13px; border-left: 1px solid #e4e7e2; padding-left: 13px; }
+  li.level-1 { margin-bottom: 20px; }
+  li.level-2 { margin-top: 4px; }
+  .line { display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
+  .line:hover, .line:focus-within { background: #f6f7f5; }
+  .mark { flex: 0 0 18px; width: 18px; height: 38px; min-height: 38px; padding: 0; border: 0; background: none; color: #747e72; cursor: pointer; font: inherit; }
+  .mark::before { content: "·"; font-size: 1.45rem; }
+  .level-1 > .line .mark::before { content: "•"; font-size: .95rem; }
+  .line.is-done .mark::before { content: "✓"; font-size: .85rem; }
+  .line.is-done textarea { text-decoration: line-through; color: #687168; }
+  textarea { flex: 1 1 auto; min-width: 0; width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: 38px; border-radius: 0; }
+  textarea::placeholder { color: #70776e; }
+  .level-1 > .line textarea { font-size: 1.3rem; font-weight: 700; }
+  .level-2 > .line textarea { font-weight: 650; }
+  .actions { flex: 0 0 60px; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
+  .line:hover .actions, .line:focus-within .actions { opacity: 1; }
+  button { touch-action: manipulation; }
+  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: #60695d; cursor: pointer; font: 18px system-ui, sans-serif; }
+  .actions button:hover, .mark:hover { background: #e9eee8; }
+  button:focus-visible { outline: 2px solid #496a54; outline-offset: -2px; }
+  .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: #4d594c; font: inherit; cursor: pointer; }
+  .add-theme:hover { background: #f0f3ee; }
+  @media (hover: none), (max-width: 600px) {
+    .actions { opacity: 1; }
+    .line, textarea, .mark, .actions button { min-height: 44px; }
+    textarea { padding-block: 10px; }
+    .mark { flex-basis: 27px; width: 27px; }
+    li > ul { margin-left: 12px; padding-left: 6px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>思路与目标</h1>
+    <p class="hint">点一行直接写。＋添加下一级，回车新增同级，双击文字或点行首标记完成。</p>
+  </header>
+  <ul id="outline" aria-label="主题、内容和详细内容"></ul>
+  <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
+  <p class="save" id="save" role="status">自动保存在此浏览器</p>
+  <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
+</main>
+<script>
+  const names = ["主题", "内容", "详细内容"];
+  const storageKey = "thoughts-goals-outline-v1";
+  const outline = document.querySelector("#outline");
+  const status = document.querySelector("#save");
+  const addTheme = document.querySelector("#add-theme");
+
+  function makeRow(text = "", children = []) {
+    return { text, done: false, children };
+  }
+
+  function readRows() {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      showStorageError();
+    }
+    return [makeRow()];
+  }
+
+  function showStorageError() {
+    status.textContent = "此浏览器未能保存或读取内容";
+    status.setAttribute("data-error", "");
+  }
+
+  const rows = readRows();
+
+  function save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(rows));
+      if (status.hasAttribute("data-error")) {
+        status.textContent = "自动保存在此浏览器";
+        status.removeAttribute("data-error");
+      }
+    } catch {
+      showStorageError();
+    }
+  }
+
+  function fit(field) {
+    field.style.height = "0";
+    field.style.height = field.scrollHeight + "px";
+  }
+
+  function focusRow(item) {
+    const field = item.querySelector("textarea");
+    field.focus();
+    fit(field);
+  }
+
+  function insertRow(siblings, list, depth, index = siblings.length) {
+    const row = makeRow();
+    siblings.splice(index, 0, row);
+    const item = buildRow(row, siblings, list, depth);
+    list.insertBefore(item, list.children[index] || null);
+    focusRow(item);
+    save();
+  }
+
+  function buildRow(row, siblings, list, depth) {
+    const item = document.createElement("li");
+    item.className = "level-" + depth;
+    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><div class="actions"><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
+    const line = item.firstElementChild;
+    const field = line.querySelector("textarea");
+    const mark = line.querySelector(".mark");
+    const add = line.querySelector(".add");
+    const remove = line.querySelector(".remove");
+    const level = names[depth - 1];
+    const children = document.createElement("ul");
+    field.value = row.text;
+    field.placeholder = level;
+    field.setAttribute("aria-label", level);
+    remove.setAttribute("aria-label", "删除" + level);
+    remove.title = "删除" + level;
+    mark.setAttribute("aria-label", "标记完成");
+    mark.title = "标记完成或恢复";
+
+    function renderDone() {
+      line.classList.toggle("is-done", row.done);
+      mark.setAttribute("aria-pressed", String(row.done));
+    }
+
+    function toggle() {
+      row.done = !row.done;
+      renderDone();
+      save();
+    }
+
+    renderDone();
+    mark.addEventListener("click", toggle);
+    field.addEventListener("dblclick", event => {
+      event.preventDefault();
+      field.setSelectionRange(field.selectionEnd, field.selectionEnd);
+      toggle();
+    });
+    field.addEventListener("input", () => {
+      row.text = field.value;
+      fit(field);
+      save();
+    });
+    field.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      insertRow(siblings, list, depth, siblings.indexOf(row) + 1);
+    });
+    if (depth < names.length) {
+      const childName = names[depth];
+      item.append(children);
+      add.setAttribute("aria-label", "新增" + childName);
+      add.title = "新增" + childName;
+      add.addEventListener("click", () => insertRow(row.children, children, depth + 1));
+      row.children.forEach(child => children.append(buildRow(child, row.children, children, depth + 1)));
+    } else {
+      add.remove();
+    }
+    remove.addEventListener("click", () => {
+      if ((row.text.trim() || row.children.length) &&
+          !window.confirm(row.children.length ? "删除这一行及下面的所有内容？" : "删除这一行？")) return;
+      const next = item.nextElementSibling || item.previousElementSibling;
+      const parent = list.parentElement.closest("li");
+      siblings.splice(siblings.indexOf(row), 1);
+      item.remove();
+      if (next || parent) focusRow(next || parent);
+      else addTheme.focus();
+      save();
+    });
+    return item;
+  }
+
+  rows.forEach(row => outline.append(buildRow(row, rows, outline, 1)));
+  function fitAll() {
+    outline.querySelectorAll("textarea").forEach(fit);
+  }
+  fitAll();
+  window.addEventListener("resize", fitAll);
+  addTheme.addEventListener("click", () => insertRow(rows, outline, 1));
+</script>
+</body>
+</html>
