@@ -87,7 +87,7 @@
   .page-list { display: grid; gap: 3px; }
   .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
   .page-link[aria-current="page"] { color: var(--selected-text); background: var(--selected); font-weight: 650; }
-  .page-form input, .sync-panel input, .appearance-setting select { border: 1px solid var(--input-border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 6px 8px; font: inherit; }
+  .page-form input, .sync-panel input { border: 1px solid var(--input-border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 6px 8px; font: inherit; }
   .page-form input { width: 100%; }
   .page-form-actions { display: flex; flex-wrap: wrap; }
   main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
@@ -97,6 +97,7 @@
   .hint { color: var(--muted); font-size: .875rem; }
   .utilities { position: relative; margin-top: auto; padding-top: 8px; color: var(--subtle); font-size: .75rem; }
   .utility-row { display: flex; flex-wrap: wrap; align-items: center; }
+  .settings-controls { display: inline-flex; align-items: center; }
   .utility-button { border: 0; border-radius: 5px; background: transparent; color: inherit; padding: 6px; font: inherit; cursor: pointer; }
   .utility-button:hover, .utility-button:focus-visible { background: var(--hover); }
   .utility-button:disabled { opacity: .6; cursor: default; }
@@ -107,7 +108,8 @@
   .sync-panel form:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .sync-panel input { min-width: 0; flex: 1 1 130px; }
   .sync-panel p { margin: 6px 0; }
-  .appearance-setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 0 6px 8px; border-bottom: 1px solid var(--border); }
+  .appearance-toggle { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+  .appearance-toggle[aria-pressed="true"] { color: var(--selected-text); }
   .delete-category { color: var(--danger); }
   .utility-status { overflow-wrap: anywhere; }
   .utility-status[data-error] { color: var(--danger); }
@@ -140,7 +142,7 @@
   .category-option { cursor: pointer; }
   .category-option:hover, .category-option[aria-selected="true"] { color: var(--link); background: var(--link-hover); }
   .category-picker-empty { color: var(--muted); }
-  :is(button, select):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: var(--button); font: inherit; cursor: pointer; }
   .add-theme:hover { background: var(--button-hover); }
   @media (hover: none), (max-width: 600px) {
@@ -185,27 +187,27 @@
           <button class="utility-button" id="sync-disconnect" type="button" hidden>断开</button>
         </div>
       </details>
-      <details id="category-settings">
-        <summary class="utility-button">设置</summary>
-        <div class="sync-panel">
-          <label class="appearance-setting">外观
-            <select id="appearance">
-              <option value="system">跟随系统</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
-            </select>
-          </label>
-          <p class="utility-status" id="appearance-status" role="status" data-error hidden></p>
-          <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
-          <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
-          <form id="rename-category-form" hidden>
-            <input id="new-category-name" type="text" aria-label="新类目名称" maxlength="60" required>
-            <button class="utility-button" type="submit">保存</button>
-            <button class="utility-button" id="cancel-rename" type="button">取消</button>
-          </form>
-        </div>
-      </details>
+      <div class="settings-controls">
+        <details id="category-settings">
+          <summary class="utility-button">设置</summary>
+          <div class="sync-panel">
+            <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
+            <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
+            <form id="rename-category-form" hidden>
+              <input id="new-category-name" type="text" aria-label="新类目名称" maxlength="60" required>
+              <button class="utility-button" type="submit">保存</button>
+              <button class="utility-button" id="cancel-rename" type="button">取消</button>
+            </form>
+          </div>
+        </details>
+        <button class="utility-button appearance-toggle" id="appearance" type="button" aria-label="深色模式" aria-pressed="false" title="切换为深色">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20.9 14.2a9 9 0 0 1-11.1-11.1 9 9 0 1 0 11.1 11.1Z"/>
+          </svg>
+        </button>
+      </div>
     </div>
+    <p class="utility-status" id="appearance-status" role="status" data-error hidden></p>
     <p class="utility-status" id="import-status" role="status"></p>
     <p class="utility-status" id="save" role="status"></p>
   </footer>
@@ -586,11 +588,17 @@
   let appearanceRevision = 0;
   let importing = false;
 
+  function updateAppearanceButton() {
+    const dark = document.documentElement.dataset.appearance === "dark";
+    appearanceControl.setAttribute("aria-pressed", String(dark));
+    appearanceControl.title = dark ? "切换为浅色" : "切换为深色";
+  }
+
   function showAppearance(value) {
     appearance = normalizeAppearance(value);
-    appearanceControl.value = appearance;
     appearanceStatus.hidden = true;
     applyAppearance();
+    updateAppearanceButton();
   }
 
   async function restoreAppearance() {
@@ -603,9 +611,10 @@
 
   showAppearance(appearance);
   restoreAppearance();
-  appearanceControl.addEventListener("change", async () => {
+  systemAppearance.addEventListener("change", updateAppearanceButton);
+  appearanceControl.addEventListener("click", async () => {
     const revision = ++appearanceRevision;
-    const value = appearanceControl.value;
+    const value = document.documentElement.dataset.appearance === "dark" ? "light" : "dark";
     showAppearance(value);
     let savedLocally = false;
     try {
