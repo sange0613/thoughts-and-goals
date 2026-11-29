@@ -80,25 +80,27 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; color: var(--text); background: var(--canvas); font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
-  .workspace { display: grid; grid-template-columns: clamp(108px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
+  .workspace { display: grid; grid-template-columns: clamp(112px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
   .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 10px; }
   .sidebar nav { min-height: 0; overflow: auto; }
-  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .875rem; color: var(--muted); }
-  .page-list { display: grid; gap: 3px; }
+  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .8125rem; color: var(--muted); }
+  .page-list { display: grid; gap: 2px; }
   .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
+  #add-category { margin-top: 4px; color: var(--muted); white-space: nowrap; }
   .page-link[aria-current="page"] { color: var(--selected-text); background: var(--selected); font-weight: 650; }
   .page-form input, .sync-panel input { border: 1px solid var(--input-border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 6px 8px; font: inherit; }
   .page-form input { width: 100%; }
   .page-form-actions { display: flex; flex-wrap: wrap; }
   main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
-  header { margin-bottom: 31px; }
-  h1 { margin: 0 0 6px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.25; letter-spacing: -.045em; overflow-wrap: anywhere; }
+  header { margin-bottom: clamp(19px, 3vw, 30px); }
+  h1 { margin: 0 0 7px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
   p { margin: 0; }
   .hint { color: var(--muted); font-size: .875rem; }
-  .utilities { position: relative; margin-top: auto; padding-top: 8px; color: var(--subtle); font-size: .75rem; }
-  .utility-row { display: flex; flex-wrap: wrap; align-items: center; }
-  .settings-controls { display: inline-flex; align-items: center; }
+  .utilities { position: relative; flex: none; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border); color: var(--subtle); font-size: .75rem; }
+  .utility-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .document-controls, .settings-controls { display: flex; align-items: center; }
   .utility-button { border: 0; border-radius: 5px; background: transparent; color: inherit; padding: 6px; font: inherit; cursor: pointer; }
+  .utility-button.utility-trigger { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 6px; line-height: 1.2; white-space: nowrap; }
   .utility-button:hover, .utility-button:focus-visible { background: var(--hover); }
   .utility-button:disabled { opacity: .6; cursor: default; }
   summary.utility-button { list-style: none; }
@@ -108,10 +110,11 @@
   .sync-panel form:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .sync-panel input { min-width: 0; flex: 1 1 130px; }
   .sync-panel p { margin: 6px 0; }
-  .appearance-toggle { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+  .appearance-toggle.utility-trigger { width: 30px; padding: 0; }
   .appearance-toggle[aria-pressed="true"] { color: var(--selected-text); }
   .delete-category { color: var(--danger); }
   .utility-status { overflow-wrap: anywhere; }
+  .utilities > .utility-status:not(:empty):not([hidden]) { margin: 4px 6px 0; }
   .utility-status[data-error] { color: var(--danger); }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid var(--border); padding-left: 13px; }
@@ -145,6 +148,19 @@
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: var(--button); font: inherit; cursor: pointer; }
   .add-theme:hover { background: var(--button-hover); }
+  .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
+  @media (max-width: 1024px) {
+    .utility-row { display: grid; justify-content: start; gap: 2px; }
+    .utility-button.utility-trigger { padding-inline: 5px; }
+    .appearance-toggle.utility-trigger { padding: 0; }
+  }
+  @media (max-width: 600px) {
+    .sidebar h2 { padding-inline: 5px; }
+    .sidebar .page-link { padding-inline: 5px; font-size: .8125rem; }
+    main { padding-inline: 12px; }
+    .hint { font-size: .8125rem; }
+    .utility-button.utility-trigger { min-height: 35px; }
+  }
   @media (hover: none), (max-width: 600px) {
     .actions { opacity: 1; }
     .actions button { width: 24px; }
@@ -172,24 +188,26 @@
   </nav>
   <footer class="utilities" aria-label="导入、同步和设置">
     <div class="utility-row">
-      <button type="button" class="utility-button" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
-      <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
-      <details id="sync-settings">
-        <summary class="utility-button">同步</summary>
-        <div class="sync-panel">
-          <p id="sync-status" class="utility-status" role="status">仅保存在此浏览器</p>
-          <form id="sync-form">
-            <input id="sync-code" type="password" aria-label="同步码" placeholder="输入同步码" autocomplete="off" spellcheck="false" required>
-            <button class="utility-button" type="submit">连接</button>
-          </form>
-          <button class="utility-button" id="use-dashboard-code" type="button" hidden>使用打卡表同步码</button>
-          <button class="utility-button" id="sync-now" type="button" hidden>立即同步</button>
-          <button class="utility-button" id="sync-disconnect" type="button" hidden>断开</button>
-        </div>
-      </details>
+      <div class="document-controls">
+        <button type="button" class="utility-button utility-trigger" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
+        <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
+        <details id="sync-settings">
+          <summary class="utility-button utility-trigger">同步</summary>
+          <div class="sync-panel">
+            <p id="sync-status" class="utility-status" role="status">仅保存在此浏览器</p>
+            <form id="sync-form">
+              <input id="sync-code" type="password" aria-label="同步码" placeholder="输入同步码" autocomplete="off" spellcheck="false" required>
+              <button class="utility-button" type="submit">连接</button>
+            </form>
+            <button class="utility-button" id="use-dashboard-code" type="button" hidden>使用打卡表同步码</button>
+            <button class="utility-button" id="sync-now" type="button" hidden>立即同步</button>
+            <button class="utility-button" id="sync-disconnect" type="button" hidden>断开</button>
+          </div>
+        </details>
+      </div>
       <div class="settings-controls">
         <details id="category-settings">
-          <summary class="utility-button">设置</summary>
+          <summary class="utility-button utility-trigger">设置</summary>
           <div class="sync-panel">
             <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
             <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
@@ -200,7 +218,7 @@
             </form>
           </div>
         </details>
-        <button class="utility-button appearance-toggle" id="appearance" type="button" aria-label="深色模式" aria-pressed="false" title="切换为深色">
+        <button class="utility-button utility-trigger appearance-toggle" id="appearance" type="button" aria-label="深色模式" aria-pressed="false" title="切换为深色">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="M20.9 14.2a9 9 0 0 1-11.1-11.1 9 9 0 1 0 11.1 11.1Z"/>
           </svg>
