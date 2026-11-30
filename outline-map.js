@@ -108,17 +108,6 @@ function editableMindMapNode({ text, placeholder, label, multiline, limit, unfol
     editor.setSelectionRange(editor.value.length, editor.value.length);
   });
   display.addEventListener("keydown", handleTab);
-  if (addChild) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "mind-map-add";
-    button.textContent = "＋";
-    button.title = "新增子节点（Tab）";
-    button.setAttribute("aria-label", button.title);
-    button.addEventListener("mousedown", event => event.preventDefault());
-    button.addEventListener("click", () => { void add(); });
-    node.append(button);
-  }
   showText();
   return { node, display };
 }
@@ -158,14 +147,6 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
         shape.textContent = `表格 · ${row.table.cells.length} 行 ${row.table.widths.length} 列`;
         display.append(shape);
       }
-      const jump = document.createElement("button");
-      jump.type = "button";
-      jump.className = "mind-map-open";
-      jump.textContent = "↗";
-      jump.title = "在提纲中查看";
-      jump.setAttribute("aria-label", jump.title);
-      jump.addEventListener("click", () => actions.reveal({ page, path }));
-      node.append(jump);
       item.append(node);
       addBranches(item, row.children, path);
       list.append(item);

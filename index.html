@@ -219,12 +219,10 @@
   .mind-map-children > li:last-child::before { bottom: 50%; }
   .mind-map-children > li:only-child::before { display: none; }
   .mind-map-children > li::after { top: 50%; left: calc(var(--branch-gap) / -2); width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
-  .mind-map-node { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; max-width: clamp(160px, 32vw, 340px); border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.5; text-align: left; }
+  .mind-map-node { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); max-width: clamp(160px, 32vw, 340px); border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.5; text-align: left; }
   .mind-map-node:hover, .mind-map-node:focus-within { border-color: var(--focus); }
   .mind-map-label { min-width: 0; border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
   .mind-map-label span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .mind-map-add, .mind-map-open { border: 0; border-radius: 5px; padding: 5px 3px; margin: 1px 1px 0 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; opacity: .7; }
-  .mind-map-add:hover, .mind-map-open:hover, .mind-map-add:focus-visible, .mind-map-open:focus-visible { opacity: 1; background: var(--hover); }
   .mind-map-node[data-editing] { width: clamp(160px, 32vw, 340px); }
   .mind-map-editor { width: 100%; min-width: 0; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 9px; background: var(--canvas); color: var(--text); font: inherit; line-height: 1.5; overflow-wrap: anywhere; }
   .mind-map-editor:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
@@ -234,7 +232,6 @@
   .mind-map-node small { display: block; margin-top: 2px; color: var(--muted); }
   .mind-map-node .mind-map-edit-error { grid-column: 1 / -1; padding: 0 8px 5px; color: var(--danger); }
   .mind-map-empty { max-width: 160px; color: var(--muted); font-size: .8125rem; }
-  #outline .outline-map-target > :is(.line, .table-block) { outline: 1px solid var(--focus); outline-offset: 2px; }
   .actions .move-outline-block, .table-tools .move-outline-block { cursor: grab; }
   li[data-drop-position="before"] { box-shadow: 0 -2px var(--link); }
   li[data-drop-position="after"] { box-shadow: 0 2px var(--link); }
@@ -355,7 +352,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
-    <p class="hint" id="mind-map-hint" hidden>点节点编辑，按 Tab 新增子节点，↗ 跳到提纲。</p>
+    <p class="hint" id="mind-map-hint" hidden>点节点编辑，按 Tab 新增子节点。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -422,7 +419,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=3"></script>
+<script src="outline-map.js?v=4"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -1060,7 +1057,6 @@
     } else if (showingMap) {
       renderOutlineMindMap(mindMap, page, {
         editingRow,
-        reveal: result => revealOutlineSearchResult(result, true),
         unfold: () => { if (mapFitted) setMapFit(false); },
         update: (row, text) => { if (page === currentPage()) void saveMapRow(row, text); },
         commit: async (row, value) => {
@@ -1193,7 +1189,7 @@
     });
   }
 
-  function revealOutlineSearchResult(result, previewOnly = false) {
+  function revealOutlineSearchResult(result) {
     const page = notebook.pages.find(item => item.id === result.page.id);
     if (!page) return;
     selectPage(page.id);
@@ -1211,12 +1207,7 @@
       outlineBranches.get(list)?.expand();
     }
     item.scrollIntoView({ block: "center" });
-    if (previewOnly) {
-      item.tabIndex = -1;
-      item.classList.add("outline-map-target");
-      item.addEventListener("blur", () => item.classList.remove("outline-map-target"), { once: true });
-      item.focus({ preventScroll: true });
-    } else if (result.cell) {
+    if (result.cell) {
       const [row, column] = result.cell;
       item.querySelectorAll(".table-data-row")[row]?.querySelectorAll(".table-cell")[column]?.focus({ preventScroll: true });
       const editor = document.activeElement;
