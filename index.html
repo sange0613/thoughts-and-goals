@@ -312,8 +312,8 @@
   <footer class="utilities" aria-label="导入、同步和设置">
     <div class="utility-row">
       <div class="document-controls">
-        <button type="button" class="utility-button utility-trigger" id="import-document" title="支持 .docx、.md、.txt、.json">导入文档</button>
-        <input type="file" id="document-file" accept=".docx,.md,.markdown,.txt,.json" hidden>
+        <button type="button" class="utility-button utility-trigger" id="import-document" title="支持 .xmind、.docx、.md、.txt、.json">导入文档</button>
+        <input type="file" id="document-file" accept=".xmind,.docx,.md,.markdown,.txt,.json" hidden>
         <details id="sync-settings">
           <summary class="utility-button utility-trigger">同步</summary>
           <div class="sync-panel">
@@ -448,7 +448,7 @@
 <script src="outline-organization.js?v=2"></script>
 <script src="outline-map.js?v=6"></script>
 <script src="outline-tables.js?v=3"></script>
-<script src="document-import.js?v=3"></script>
+<script src="document-import.js?v=4"></script>
 <script src="notebook-sync.js?v=7"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
@@ -1313,7 +1313,7 @@
     backlinks.querySelector("summary").textContent = "被引用";
     emptyNotebook.hidden = Boolean(page);
     deleteCategory.disabled = renameCategory.disabled = !page;
-    importButton.disabled = !page || importing;
+    importButton.disabled = importing;
     for (const button of pageList.querySelectorAll("button")) {
       if (button.dataset.pageId === String(page?.id)) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
@@ -1638,6 +1638,26 @@
     }
   });
 
+  async function importXMindFile(file) {
+    const categories = await readXMindCategories(file, makeRow, outlineMaxDepth);
+    return commitNotebook(async () => {
+      const existing = new Set(notebook.pages.map(page => page.title));
+      const imported = categories.filter(page => !existing.has(page.title));
+      if (!imported.length) return `保留了 ${categories.length} 个已有的同名类目。`;
+      const restoredTitles = new Set(imported.map(page => page.title));
+      const removedPages = notebook.removedPages.filter(page => !restoredTitles.has(page.title));
+      const additions = imported.map(page => ({ ...page, id: crypto.randomUUID() }));
+      const pages = notebook.pages.concat(additions);
+      const activeId = notebook.activeId ?? additions[0].id;
+      if (!(await save({ ...notebook, pages, removedPages, activeId }))) {
+        throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");
+      }
+      displayNotebookPages(pages, removedPages, activeId);
+      const skipped = categories.length - additions.length;
+      return `已导入 ${additions.length} 张分图${skipped ? `，保留 ${skipped} 个已有的同名类目` : ""}。`;
+    });
+  }
+
   importButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const [file] = fileInput.files;
@@ -1645,12 +1665,16 @@
     if (!file) return;
 
     const page = currentPage();
-    if (!page) return;
     importing = true;
     importButton.disabled = true;
     importStatus.removeAttribute("data-error");
     importStatus.textContent = "正在读取文档…";
     try {
+      if (/\.xmind$/iu.test(file.name)) {
+        importStatus.textContent = await importXMindFile(file);
+        return;
+      }
+      if (!page) throw new DocumentImportError("请先新增一个类目，再导入这份文档。");
       const parsed = await readDocumentOutline(file, makeRow, outlineMaxDepth);
       const title = await commitNotebook(async () => {
         const imported = updateCategoryReferences(parsed, currentTitleResolver());
@@ -1677,10 +1701,10 @@
     } catch (error) {
       importStatus.setAttribute("data-error", "");
       importStatus.textContent = error instanceof DocumentImportError ? error.message :
-        "无法读取这个文件。请选择有效的 .docx、.md、.txt 或提纲 .json 文件。";
+        "无法读取这个文件。请选择有效的 .xmind、.docx、.md、.txt 或提纲 .json 文件。";
     } finally {
       importing = false;
-      importButton.disabled = !currentPage();
+      importButton.disabled = false;
     }
   });
 </script>

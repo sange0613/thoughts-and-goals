@@ -1,15 +1,16 @@
 class DocumentImportError extends Error {}
 
+async function readImportBytes(file) {
+  if (file.size > 20 * 1024 * 1024) throw new DocumentImportError("文件超过 20 MB，请拆分后导入。");
+  return new Uint8Array(await file.arrayBuffer());
+}
+
 async function readDocumentOutline(file, makeRow, maxDepth) {
   const extension = file.name.split(".").pop().toLowerCase();
   if (!["docx", "md", "markdown", "txt", "json"].includes(extension)) {
     throw new DocumentImportError("请选择 Word（.docx）、Markdown（.md）、纯文本（.txt）或提纲（.json）文件。");
   }
-  if (file.size > 20 * 1024 * 1024) {
-    throw new DocumentImportError("文件超过 20 MB，请拆分后导入。");
-  }
-
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = await readImportBytes(file);
   if (extension === "json") return readJsonOutline(decodeDocumentText(bytes), maxDepth);
   const entries = extension === "docx" ? await readWordParagraphs(bytes) :
     readTextLines(decodeDocumentText(bytes), extension !== "txt");
@@ -49,6 +50,49 @@ async function readDocumentOutline(file, makeRow, maxDepth) {
     }
   }
   return roots;
+}
+
+async function readXMindCategories(file, makeRow, maxDepth) {
+  const bytes = await readImportBytes(file);
+  let sheets;
+  try {
+    const content = await readZipEntry(bytes, "content.json", "XMind", ".xmind");
+    sheets = JSON.parse(decodeDocumentText(content));
+  } catch (error) {
+    if (error instanceof DocumentImportError) throw error;
+    throw new DocumentImportError("无法读取 XMind 文件。请用 XMind 重新保存后再导入。");
+  }
+  if (!Array.isArray(sheets) || !sheets.length) throw new DocumentImportError("XMind 文件没有可导入的分图。");
+
+  let count = 0;
+  function topics(topic, depth) {
+    if (!topic || typeof topic.title !== "string") throw new DocumentImportError("XMind 文件中的主题格式有误。");
+    if (depth > maxDepth) throw new DocumentImportError(`XMind 文件的分图超过 ${maxDepth} 层。`);
+    if (++count > 12000) throw new DocumentImportError("XMind 文件超过 12000 个主题，请拆分后导入。");
+    const children = Object.values(topic.children ?? {});
+    if (children.some(group => !Array.isArray(group))) throw new DocumentImportError("XMind 文件中的分支格式有误。");
+    const row = makeRow(topic.title.trim());
+    row.children = children.flat().map(child => topics(child, depth + 1));
+    return row;
+  }
+
+  const usedTitles = new Set();
+  return sheets.map((sheet, index) => {
+    const root = topics(sheet?.rootTopic, 0);
+    const sheetTitle = typeof sheet.title === "string" ? sheet.title.trim() : "";
+    const rootTitle = root.text.split("\n")[0].trim();
+    const name = sheetTitle && !/^(?:画布|Sheet)\s*\d+$/iu.test(sheetTitle) ? sheetTitle : rootTitle;
+    const base = (name || `分图 ${index + 1}`).replaceAll("\u0000", "").trim().slice(0, 60) || `分图 ${index + 1}`;
+    let title = base;
+    for (let n = 2; usedTitles.has(title); n++) {
+      const suffix = `（${n}）`;
+      title = base.slice(0, 60 - suffix.length) + suffix;
+    }
+    usedTitles.add(title);
+    const rows = root.children;
+    if (root.text && root.text !== base && root.text !== "中心主题") rows.unshift(makeRow(root.text));
+    return { title, rows: rows.length ? rows : [makeRow()] };
+  });
 }
 
 function readJsonOutline(text, maxDepth) {
@@ -116,7 +160,7 @@ function readTextLines(text, markdown) {
 }
 
 async function readWordParagraphs(bytes) {
-  const xml = await readWordDocumentXml(bytes);
+  const xml = await readZipEntry(bytes, "word/document.xml", "Word", ".docx");
   const documentXml = new DOMParser().parseFromString(decodeDocumentText(xml), "application/xml");
   const root = documentXml.documentElement;
   const namespace = root.namespaceURI;
@@ -161,13 +205,13 @@ async function readWordParagraphs(bytes) {
   return entries;
 }
 
-async function readWordDocumentXml(bytes) {
+async function readZipEntry(bytes, entryName, documentName, extension) {
   const zip = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const read16 = offset => zip.getUint16(offset, true);
   const read32 = offset => zip.getUint32(offset, true);
   const endRecordSize = 22;
   const firstEndOffset = Math.max(0, bytes.length - endRecordSize - 65535);
-  const maxXmlSize = 8 * 1024 * 1024;
+  const maxEntrySize = 8 * 1024 * 1024;
 
   // The central directory contains sizes even when an entry uses a data descriptor.
   let end = bytes.length - endRecordSize;
@@ -187,32 +231,32 @@ async function readWordDocumentXml(bytes) {
     const next = nameEnd + read16(entry + 30) + read16(entry + 32);
     if (next > directoryEnd) break;
     const name = decoder.decode(bytes.subarray(entry + 46, nameEnd));
-    if (name === "word/document.xml") {
+    if (name === entryName) {
       const method = read16(entry + 10);
       const size = read32(entry + 24);
       const header = read32(entry + 42);
-      if (read16(entry + 8) & 1) throw new DocumentImportError("请先解除 Word 文件的密码保护，再导入。");
-      if (size > maxXmlSize) throw new DocumentImportError("Word 正文过大，请拆分后导入。");
+      if (read16(entry + 8) & 1) throw new DocumentImportError(`请先解除 ${documentName} 文件的密码保护，再导入。`);
+      if (size > maxEntrySize) throw new DocumentImportError(`${documentName} 文件内容过大，请拆分后导入。`);
       if (header + 30 > entry || read32(header) !== 0x04034b50) break;
       const start = header + 30 + read16(header + 26) + read16(header + 28);
       const dataEnd = start + read32(entry + 20);
       if (dataEnd > entry) break;
       const compressed = bytes.subarray(start, dataEnd);
       if (method === 0 && compressed.length === size) return compressed;
-      if (method === 8) return inflateWordXml(compressed, size);
+      if (method === 8) return inflateZipEntry(compressed, size, extension);
       break;
     }
     entry = next;
   }
-  throw new Error("Missing or unsupported Word document entry");
+  throw new Error("Missing or unsupported ZIP entry");
 }
 
-async function inflateWordXml(compressed, size) {
+async function inflateZipEntry(compressed, size, extension) {
   let decompressor;
   try {
     decompressor = new DecompressionStream("deflate-raw");
   } catch {
-    throw new DocumentImportError("此浏览器不支持读取 .docx，请更新浏览器或先另存为 .txt。");
+    throw new DocumentImportError(`此浏览器不支持读取 ${extension}，请更新浏览器或转换文件格式。`);
   }
 
   const reader = new Blob([compressed]).stream().pipeThrough(decompressor).getReader();
@@ -223,11 +267,11 @@ async function inflateWordXml(compressed, size) {
     if (done) break;
     if (offset + value.length > size) {
       await reader.cancel();
-      throw new Error("Word document entry exceeds its declared size");
+      throw new Error("ZIP entry exceeds its declared size");
     }
     output.set(value, offset);
     offset += value.length;
   }
-  if (offset !== size) throw new Error("Word document entry has an invalid size");
+  if (offset !== size) throw new Error("ZIP entry has an invalid size");
   return output;
 }
