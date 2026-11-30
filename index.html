@@ -1478,8 +1478,11 @@
     if (syncSettings.open) categorySettings.open = false;
   });
 
+  const utilityPanels = document.querySelectorAll(".utilities details");
   document.addEventListener("click", event => {
-    if (syncSettings.open && !syncSettings.contains(event.target)) syncSettings.open = false;
+    for (const panel of utilityPanels) {
+      if (panel.open && !panel.contains(event.target)) panel.open = false;
+    }
   }, true);
 
   function closeRenameForm() {
