@@ -27,6 +27,17 @@ function tableResizeRemovesContent(table, rows, columns) {
   return table?.cells.some((row, index) => row.some((cell, column) => cell && (index >= rows || column >= columns)));
 }
 
+function insertOutlineTableLine(table, dimension, index) {
+  if (dimension === "row") {
+    table.cells.splice(index, 0, Array(table.widths.length).fill(""));
+  } else {
+    const width = table.widths[index] ?? table.widths.at(-1);
+    table.widths.splice(index, 0, width);
+    for (const row of table.cells) row.splice(index, 0, "");
+  }
+  return table;
+}
+
 function createOutlineTableBlock(table, { save, edit, template, remove }) {
   const block = document.createElement("div");
   block.className = "table-block";
@@ -75,7 +86,7 @@ function createOutlineTableBlock(table, { save, edit, template, remove }) {
   }
   fitColumns();
 
-  for (const [index, row] of table.cells.entries()) {
+  function appendRow(row, index) {
     const line = body.insertRow();
     row.forEach((value, column) => {
       const cell = line.insertCell();
@@ -88,9 +99,33 @@ function createOutlineTableBlock(table, { save, edit, template, remove }) {
         row[column] = editor.value;
         save();
       });
+      editor.addEventListener("keydown", event => {
+        if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          block.querySelector(".table-edit").focus();
+          return;
+        }
+        const lastRow = index === table.cells.length - 1;
+        const lastColumn = column === table.widths.length - 1;
+        const append = lastRow && !event.shiftKey && (event.key === "Enter" || (event.key === "Tab" && lastColumn));
+        if (append && table.cells.length < outlineTableLimits.rows) {
+          event.preventDefault();
+          insertOutlineTableLine(table, "row", table.cells.length);
+          appendRow(table.cells.at(-1), table.cells.length - 1);
+          const nextColumn = event.key === "Tab" ? 0 : column;
+          body.rows[index + 1].cells[nextColumn].firstElementChild.focus();
+          save();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          const nextRow = index + (event.shiftKey ? -1 : 1);
+          body.rows[nextRow]?.cells[column].firstElementChild.focus();
+        }
+      });
       cell.append(editor);
     });
   }
+  table.cells.forEach(appendRow);
   return block;
 }
 
@@ -105,6 +140,10 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
   const columns = document.querySelector("#table-column-count");
   const widths = document.querySelector("#table-width");
   const message = document.querySelector("#table-dialog-status");
+  const insertion = document.querySelector("#table-insertion");
+  const dimension = document.querySelector("#table-insert-dimension");
+  const position = document.querySelector("#table-insert-position");
+  const insert = document.querySelector("#table-insert-line");
   let source;
   let accept;
   let available = [];
@@ -127,6 +166,16 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
     rows.value = table?.cells.length ?? 3;
     columns.value = table?.widths.length ?? 3;
     widths.value = table ? "" : "medium";
+  }
+
+  function showInsertionPositions() {
+    const addingRow = dimension.value === "row";
+    const length = addingRow ? source.cells.length : source.widths.length;
+    const limit = addingRow ? outlineTableLimits.rows : outlineTableLimits.columns;
+    position.replaceChildren(...Array.from({ length: length }, (_, index) => new Option(`第 ${index + 1} ${addingRow ? "行" : "列"}前`, index)),
+      new Option("末尾", length));
+    position.value = String(length);
+    position.disabled = insert.disabled = length >= limit;
   }
 
   async function submit(form, work) {
@@ -167,6 +216,11 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
     if (tableResizeRemovesContent(source, rowCount, columnCount) && !window.confirm("缩小表格会移除超出范围的内容。继续调整？")) return;
     void submit(structure, () => accept(resizeOutlineTable(source, rowCount, columnCount, widths.value)));
   });
+  dimension.addEventListener("change", showInsertionPositions);
+  insert.addEventListener("click", () => {
+    const table = insertOutlineTableLine(structuredClone(source), dimension.value, Number(position.value));
+    void submit(structure, () => accept(table));
+  });
   templateName.addEventListener("input", () => templateName.setCustomValidity(""));
   template.addEventListener("submit", event => {
     event.preventDefault();
@@ -189,6 +243,11 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
       templateChoice.replaceChildren(new Option("空白表格", ""), ...available.map(item => new Option(item.rows[0].text, item.title)));
       templateChoice.parentElement.hidden = Boolean(table) || available.length === 0;
       showDimensions(table);
+      insertion.hidden = !table;
+      if (table) {
+        dimension.value = "row";
+        showInsertionPositions();
+      }
       showForm(structure, table ? "调整表格" : "插入表格");
     },
     saveAsTemplate(table) {

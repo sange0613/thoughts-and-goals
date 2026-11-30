@@ -93,6 +93,9 @@
   .page-form-actions { display: flex; flex-wrap: wrap; }
   main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
   header { margin-bottom: clamp(19px, 3vw, 30px); }
+  .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .page-heading h1 { min-width: 0; }
+  .search-trigger { display: inline-grid; place-items: center; flex: 0 0 34px; min-height: 34px; color: var(--muted); }
   h1 { margin: 0 0 7px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
   p { margin: 0; }
   .hint { color: var(--muted); font-size: .875rem; }
@@ -140,6 +143,9 @@
   button { touch-action: manipulation; }
   .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: var(--action); cursor: pointer; font: inherit; font-size: 18px; }
   .actions button:hover, .mark:hover { background: var(--action-hover); }
+  .outline-toggle { flex: 0 0 25px; min-height: 38px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+  .outline-toggle:hover { background: var(--action-hover); }
+  .outline-toggle[aria-expanded="false"] { color: var(--link); }
   .category-picker { position: absolute; z-index: 1; top: 100%; left: 18px; width: min(300px, calc(100% - 18px)); max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px var(--shadow); font-size: .875rem; }
   .category-option, .category-picker-empty { padding: 6px 8px; border-radius: 4px; overflow-wrap: anywhere; }
   .category-option { cursor: pointer; }
@@ -166,10 +172,26 @@
   .table-dialog :is(input, select) { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--input-border); border-radius: 5px; background: var(--canvas); color: var(--text); font: inherit; }
   .table-dialog label[hidden] { display: none; }
   .table-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .table-insertion { margin: 10px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 5px; }
+  .table-insertion legend { padding-inline: 4px; color: var(--muted); font-size: .8125rem; }
+  .table-insertion-controls { display: grid; grid-template-columns: minmax(72px, .9fr) minmax(88px, 1.1fr) auto; align-items: center; gap: 6px; }
   .table-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; font-size: .875rem; }
   .table-dialog-actions button[type="submit"] { color: var(--selected-text); background: var(--selected); padding-inline: 12px; }
   #table-dialog-status { color: var(--danger); font-size: .8125rem; }
+  .outline-search { width: min(480px, calc(100vw - 28px)); }
+  .search-input-row { display: flex; align-items: center; gap: 6px; }
+  .search-input-row input { flex: 1 1 auto; }
+  .search-results { max-height: min(50vh, 360px); min-height: 36px; overflow: auto; margin-top: 8px; color: var(--muted); font-size: .875rem; }
+  .search-result { display: grid; gap: 2px; width: 100%; padding: 7px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+  .search-result span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search-result small { color: var(--muted); overflow-wrap: anywhere; }
+  .search-result:hover, .search-result[data-highlight] { background: var(--selected); }
+  .outline-undo:not([hidden]) { position: fixed; z-index: 3; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; }
+  .outline-undo button { color: var(--link); }
   .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
+  @media (min-width: 601px) {
+    .outline-toggle { order: -1; flex-basis: 20px; margin-left: -20px; font-size: .875rem; }
+  }
   @media (max-width: 1024px) {
     .utility-row { display: grid; justify-content: start; gap: 2px; }
     .utility-button.utility-trigger { padding-inline: 5px; }
@@ -254,7 +276,12 @@
 </aside>
 <main>
   <header>
-    <h1 id="page-title">思路与目标</h1>
+    <div class="page-heading">
+      <h1 id="page-title">思路与目标</h1>
+      <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+      </button>
+    </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
     <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
@@ -263,6 +290,14 @@
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
+<dialog class="table-dialog outline-search" id="outline-search" aria-label="搜索提纲">
+  <div class="search-input-row">
+    <input type="search" aria-label="搜索提纲" placeholder="搜索类目、文字和表格" role="combobox" aria-controls="outline-search-results" aria-expanded="true" autocomplete="off">
+    <button type="button" class="utility-button search-close" aria-label="关闭搜索">×</button>
+  </div>
+  <div id="outline-search-results" class="search-results" role="listbox" aria-label="搜索结果"></div>
+</dialog>
+<div id="outline-undo" class="outline-undo" hidden><span role="status"></span><button type="button" class="utility-button">撤销</button></div>
 <dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title">
   <h2 id="table-dialog-title">插入表格</h2>
   <form id="table-structure-form">
@@ -272,6 +307,14 @@
       <label>列数<input id="table-column-count" type="number" min="1" step="1" required></label>
     </div>
     <label>列宽<select id="table-width"><option value="">保留列宽</option></select></label>
+    <fieldset class="table-insertion" id="table-insertion" hidden>
+      <legend>在指定位置插入</legend>
+      <div class="table-insertion-controls">
+        <select id="table-insert-dimension" aria-label="插入类型"><option value="row">一行</option><option value="column">一列</option></select>
+        <select id="table-insert-position" aria-label="插入位置"></select>
+        <button class="utility-button" id="table-insert-line" type="button">插入</button>
+      </div>
+    </fieldset>
     <div class="table-dialog-actions">
       <button class="utility-button table-cancel" type="button">取消</button>
       <button class="utility-button" type="submit">确定</button>
@@ -286,7 +329,8 @@
   </form>
   <p id="table-dialog-status" role="status"></p>
 </dialog>
-<script src="outline-tables.js?v=1"></script>
+<script src="outline-navigation.js?v=1"></script>
+<script src="outline-tables.js?v=2"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=5"></script>
 <script>
@@ -297,6 +341,10 @@
   const outline = document.querySelector("#outline");
   const status = document.querySelector("#save");
   const addTheme = document.querySelector("#add-theme");
+  const collapseStorageKey = "thoughts-goals-collapsed-v1";
+  const outlineBranches = new WeakMap();
+  const outlineRows = new WeakMap();
+  let collapsedBranches = new Set();
 
   function makeRow(text = "", children = []) {
     return { text, done: false, children };
@@ -437,6 +485,7 @@
     siblings.splice(index, 0, row);
     const item = buildRow(row, siblings, list, depth);
     list.insertBefore(item, list.children[index] || null);
+    outlineBranches.get(list)?.expand();
     focusRow(item);
     save();
   }
@@ -444,6 +493,7 @@
   function buildRow(row, siblings, list, depth) {
     const item = document.createElement("li");
     item.className = "level-" + depth;
+    outlineRows.set(item, row);
     if (row.table) {
       item.append(createOutlineTableBlock(row.table, {
         save,
@@ -451,12 +501,12 @@
         template: () => tableDialog.saveAsTemplate(row.table),
         remove: async () => {
           if (!window.confirm("删除整张表格及其内容？")) return;
-          if (await changeTableBlock(item, row, siblings, list, depth)) addTheme.focus();
+          await deleteOutlineRow(item, row, siblings, list, "已删除表格");
         }
       }));
       return item;
     }
-    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
+    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><button type="button" class="outline-toggle" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
     const line = item.firstElementChild;
     const field = line.querySelector("textarea");
     const mark = line.querySelector(".mark");
@@ -466,6 +516,7 @@
     const remove = line.querySelector(".remove");
     const level = names[depth - 1];
     const children = document.createElement("ul");
+    const branchToggle = line.querySelector(".outline-toggle");
     field.value = row.text;
     field.placeholder = level;
     field.setAttribute("aria-label", level);
@@ -477,6 +528,22 @@
     let picker;
     let choices = [];
     let choiceIndex = 0;
+
+    function setRowText(value) {
+      if (row.text === value) return;
+      const branch = outlineBranches.get(children);
+      const before = branch?.key();
+      row.text = value;
+      if (!before) return;
+      const after = branch.key();
+      const affected = [...collapsedBranches].filter(key => key === before || key.startsWith(`${before}/`));
+      if (before === after || !affected.length) return;
+      for (const key of affected) {
+        collapsedBranches.delete(key);
+        collapsedBranches.add(after + key.slice(before.length));
+      }
+      saveCollapsedBranches();
+    }
 
     function matchingPage() {
       return notebook.pages.find(page => page.title === row.text.trim());
@@ -500,7 +567,8 @@
     }
 
     function chooseCategory(page) {
-      row.text = field.value = page.title;
+      field.value = page.title;
+      setRowText(page.title);
       closePicker();
       showReference();
       reference.focus();
@@ -594,7 +662,7 @@
         return;
       }
       closePicker();
-      row.text = field.value;
+      setRowText(field.value);
       fit(field);
       save();
     });
@@ -602,7 +670,8 @@
       closePicker(true);
       const text = categoryReferenceText(row.text, currentTitleResolver());
       if (text !== row.text) {
-        row.text = field.value = text;
+        field.value = text;
+        setRowText(text);
         save();
       }
       showReference();
@@ -629,6 +698,7 @@
     if (depth < names.length) {
       const childName = names[depth];
       item.append(children);
+      setupOutlineBranch(branchToggle, children, list, row, siblings);
       add.setAttribute("aria-label", "新增" + childName);
       add.title = "新增" + childName;
       add.addEventListener("click", () => insertRow(row.children, children, depth + 1));
@@ -636,16 +706,10 @@
     } else {
       add.remove();
     }
-    remove.addEventListener("click", () => {
+    remove.addEventListener("click", async () => {
       if ((row.text.trim() || row.children.length) &&
           !window.confirm(row.children.length ? "删除这一行及下面的所有内容？" : "删除这一行？")) return;
-      const next = item.nextElementSibling || item.previousElementSibling;
-      const parent = list.parentElement.closest("li");
-      siblings.splice(siblings.indexOf(row), 1);
-      item.remove();
-      if (next || parent) focusRow(next || parent);
-      else addTheme.focus();
-      save();
+      await deleteOutlineRow(item, row, siblings, list, "已删除条目");
     });
     return item;
   }
@@ -654,23 +718,122 @@
     return !row.text && !row.done && !row.table && row.children.length === 0;
   }
 
+  async function restoreCollapsedBranches() {
+    try {
+      const saved = (await accessNotebookDatabase(undefined, collapseStorageKey).catch(() => undefined)) ?? localStorage.getItem(collapseStorageKey);
+      const keys = JSON.parse(saved);
+      if (Array.isArray(keys)) collapsedBranches = new Set(keys);
+    } catch { /* Collapse preferences are optional. */ }
+  }
+
+  function saveCollapsedBranches() {
+    const saved = JSON.stringify([...collapsedBranches]);
+    try { localStorage.setItem(collapseStorageKey, saved); } catch { /* Try the notebook database as well. */ }
+    accessNotebookDatabase(saved, collapseStorageKey).catch(() => {});
+  }
+
+  function setupOutlineBranch(button, children, list, row, siblings) {
+    const pageId = currentPage().id;
+    function key() {
+      const parent = outlineBranches.get(list)?.key() ?? String(pageId);
+      let hash = 2166136261;
+      for (let index = 0; index < row.text.length; index++) hash = Math.imul(hash ^ row.text.charCodeAt(index), 16777619);
+      const position = siblings.indexOf(row);
+      const duplicate = siblings.slice(0, position).filter(item => item.text === row.text).length;
+      return `${parent}/${hash >>> 0}.${duplicate}`;
+    }
+    function render() {
+      const collapsed = collapsedBranches.has(key());
+      children.hidden = collapsed;
+      button.hidden = row.children.length === 0;
+      button.textContent = collapsed ? "▸" : "▾";
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.title = collapsed ? "展开子项" : "折叠子项";
+      button.setAttribute("aria-label", button.title);
+    }
+    function setCollapsed(value) {
+      if (collapsedBranches.has(key()) !== value) {
+        if (value) collapsedBranches.add(key());
+        else collapsedBranches.delete(key());
+        saveCollapsedBranches();
+      }
+      render();
+      if (!value) children.querySelectorAll("textarea").forEach(fit);
+    }
+    button.addEventListener("click", () => setCollapsed(!children.hidden));
+    outlineBranches.set(children, { key, render, expand: () => setCollapsed(false) });
+    render();
+  }
+
+  function outlineParentPath(list) {
+    const path = [];
+    while (list !== outline) {
+      const parent = list.parentElement;
+      const row = outlineRows.get(parent);
+      path.unshift({ row, text: row.text, index: Array.from(parent.parentElement.children).indexOf(parent) });
+      list = parent.parentElement;
+    }
+    return path;
+  }
+
+  function restoreOutlineRow(pageId, path, index, row) {
+    return commitNotebook(async () => {
+      const page = notebook.pages.find(item => item.id === pageId);
+      if (!page) return false;
+      let siblings = page.rows;
+      for (const parent of path) {
+        const reference = siblings.find(item => item === parent.row) ||
+          (siblings[parent.index]?.text === parent.text ? siblings[parent.index] : siblings.find(item => item.text === parent.text));
+        if (!reference || reference.table) return false;
+        siblings = reference.children;
+      }
+      const position = Math.min(index, siblings.length);
+      siblings.splice(position, 0, row);
+      if (!(await save())) {
+        siblings.splice(position, 1);
+        return false;
+      }
+      if (page === currentPage()) renderOutline(page);
+      return true;
+    });
+  }
+
+  async function deleteOutlineRow(item, row, siblings, list, message) {
+    const pageId = currentPage().id;
+    const path = outlineParentPath(list);
+    const next = item.nextElementSibling || item.previousElementSibling || list.parentElement.closest("li");
+    const deleted = await commitNotebook(async () => {
+      const index = siblings.indexOf(row);
+      if (index === -1 || !item.isConnected) return false;
+      siblings.splice(index, 1);
+      if (!(await save())) {
+        siblings.splice(index, 0, row);
+        return false;
+      }
+      item.remove();
+      outlineBranches.get(list)?.render();
+      offerUndo(message, () => restoreOutlineRow(pageId, path, index, row));
+      return true;
+    });
+    if (deleted) {
+      if (next?.isConnected) focusRow(next);
+      else addTheme.focus();
+    }
+  }
+
   function changeTableBlock(item, row, siblings, list, depth, table, inserting = false) {
     return commitNotebook(async () => {
       const position = siblings.indexOf(row);
       if (position === -1 || !item.isConnected) return false;
       const addAfter = inserting && !isEmptyOutlineRow(row);
       const index = position + Number(addAfter);
-      const updated = table ? [{ ...makeRow(), table }] : [];
-      const previous = siblings.splice(index, Number(!addAfter), ...updated);
+      const updated = { ...makeRow(), table };
+      const previous = siblings.splice(index, Number(!addAfter), updated);
       if (!(await save())) {
-        siblings.splice(index, updated.length, ...previous);
+        siblings.splice(index, 1, ...previous);
         return false;
       }
-      if (!table) {
-        item.remove();
-        return true;
-      }
-      const next = buildRow(updated[0], siblings, list, depth);
+      const next = buildRow(updated, siblings, list, depth);
       if (addAfter) item.after(next);
       else item.replaceWith(next);
       return next.querySelector(".table-cell");
@@ -768,6 +931,32 @@
     const items = page.rows.map(row => buildRow(row, page.rows, outline, 1));
     outline.replaceChildren(...items);
     fitAll();
+  }
+
+  function revealOutlineSearchResult(result) {
+    const page = notebook.pages.find(item => item.id === result.page.id);
+    if (!page) return;
+    selectPage(page.id);
+    if (!result.path.length) {
+      pageTitle.scrollIntoView({ block: "start" });
+      return;
+    }
+    let list = outline;
+    let item;
+    for (const index of result.path) {
+      item = list?.children[index];
+      if (!item) return;
+      list = item.querySelector(":scope > ul");
+      outlineBranches.get(list)?.expand();
+    }
+    item.scrollIntoView({ block: "center" });
+    if (result.cell) {
+      const [row, column] = result.cell;
+      item.querySelectorAll("tbody tr")[row]?.querySelectorAll(".table-cell")[column]?.focus({ preventScroll: true });
+      const editor = document.activeElement;
+      if (editor.classList.contains("table-cell")) editor.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else if (item.querySelector(".table-title")) item.querySelector(".table-title").focus({ preventScroll: true });
+    else focusRow(item);
   }
 
   function showPage(page) {
@@ -1000,6 +1189,7 @@
       if (!(await save({ ...notebook, activeId, pages, removedPages }))) return false;
       closePageForm();
       displayNotebookPages(pages, removedPages, activeId);
+      offerUndo("已删除类目", () => restoreDeletedCategory(page, index));
       return true;
     });
     if (removed) {
@@ -1008,10 +1198,23 @@
     }
   });
 
+  function restoreDeletedCategory(page, index) {
+    return commitNotebook(async () => {
+      if (notebook.pages.some(item => item.id === page.id || item.title === page.title)) return false;
+      const pages = notebook.pages.slice();
+      pages.splice(index, 0, page);
+      const removedPages = notebook.removedPages.filter(item => item.title !== page.title);
+      if (!(await save({ ...notebook, pages, removedPages, activeId: page.id }))) return false;
+      displayNotebookPages(pages, removedPages, page.id);
+      return true;
+    });
+  }
+
   async function initializeNotebook() {
     workspace.inert = true;
     try {
       notebook = await readNotebook();
+      await restoreCollapsedBranches();
       notebook.pages.forEach(addPageLink);
       showPage(currentPage());
       if (typeof BroadcastChannel === "function") {
@@ -1028,12 +1231,15 @@
       }
       notebookSync = createNotebookSync({ readPages: readSyncPages, applyPages: applySyncPages,
         readSettings: readSyncSettings, saveSettings: saveSyncSettings });
+      document.querySelector("#open-outline-search").disabled = false;
     } finally {
       workspace.inert = false;
     }
   }
 
   const tableDialog = createOutlineTableDialog({ templates: () => notebook.tableTemplates, saveTemplate: saveOutlineTableTemplate });
+  const offerUndo = createOutlineUndo();
+  installOutlineSearch(() => notebook.pages, revealOutlineSearchResult);
   initializeNotebook();
   window.addEventListener("resize", fitAll);
   addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
