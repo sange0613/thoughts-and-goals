@@ -93,8 +93,13 @@
   .page-form-actions { display: flex; flex-wrap: wrap; }
   main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
   header { margin-bottom: clamp(19px, 3vw, 30px); }
-  .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .page-heading h1 { min-width: 0; }
+  .page-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; column-gap: 8px; }
+  .page-heading h1 { flex: 1 1 auto; min-width: 0; }
+  .page-heading-tools { display: flex; align-items: center; gap: 4px; }
+  .category-view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--sidebar); color: var(--muted); white-space: nowrap; font-size: .75rem; }
+  .category-view-toggle[hidden] { display: none; }
+  .category-view-toggle .utility-button { min-height: 28px; padding: 3px 7px; }
+  .category-view-toggle [aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 650; }
   .search-trigger { display: inline-grid; place-items: center; flex: 0 0 34px; min-height: 34px; color: var(--muted); }
   h1 { margin: 0 0 7px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
   p { margin: 0; }
@@ -189,6 +194,29 @@
   .outline-backlinks { margin-top: 5px; color: var(--muted); font-size: .8125rem; }
   .outline-backlinks summary { width: fit-content; cursor: pointer; padding-block: 3px; }
   .outline-backlinks-list { max-height: 200px; overflow: auto; }
+  main[data-category-view="map"] { max-width: 1120px; }
+  .mind-map-viewport { max-height: min(68vh, 680px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  .mind-map-stage { --branch-gap: 34px; display: flex; align-items: center; gap: 14px; width: max-content; min-width: 100%; min-height: 235px; padding: 18px; }
+  .mind-map-branch { position: relative; display: flex; align-items: center; }
+  .mind-map-branch > .mind-map-children { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0 0 0 var(--branch-gap); border: 0; }
+  .mind-map-children > .mind-map-branch { padding-block: 5px; }
+  .mind-map-children::before, .mind-map-children > li::before, .mind-map-children > li::after { position: absolute; content: ""; pointer-events: none; }
+  .mind-map-children::before { top: 50%; left: 0; width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
+  .mind-map-children > li::before { top: 0; bottom: 0; left: calc(var(--branch-gap) / -2); border-left: 1px solid var(--input-border); }
+  .mind-map-children > li:first-child::before { top: 50%; }
+  .mind-map-children > li:last-child::before { bottom: 50%; }
+  .mind-map-children > li:only-child::before { display: none; }
+  .mind-map-children > li::after { top: 50%; left: calc(var(--branch-gap) / -2); width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
+  .mind-map-node { flex: none; max-width: clamp(138px, 28vw, 245px); border: 1px solid var(--panel-border); border-radius: 6px; padding: 7px 10px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+  button.mind-map-node { cursor: pointer; }
+  button.mind-map-node:hover { border-color: var(--focus); background: var(--selected); }
+  .mind-map-root { border-color: var(--input-border); background: var(--selected); color: var(--selected-text); font-weight: 700; }
+  .mind-map-node[data-depth="1"] { font-weight: 650; }
+  .mind-map-node[data-done] span { color: var(--done); text-decoration: line-through; }
+  .mind-map-node span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; }
+  .mind-map-node small { display: block; margin-top: 2px; color: var(--muted); }
+  .mind-map-empty { max-width: 160px; color: var(--muted); font-size: .8125rem; }
+  #outline .outline-map-target > :is(.line, .table-block) { outline: 1px solid var(--focus); outline-offset: 2px; }
   .actions .move-outline-block, .table-tools .move-outline-block { cursor: grab; }
   li[data-drop-position="before"] { box-shadow: 0 -2px var(--link); }
   li[data-drop-position="after"] { box-shadow: 0 2px var(--link); }
@@ -213,6 +241,8 @@
     .sidebar h2 { padding-inline: 5px; }
     .sidebar .page-link { padding-inline: 5px; font-size: .8125rem; }
     main { padding-inline: 12px; }
+    .page-heading-tools { margin-bottom: 4px; }
+    .mind-map-stage { --branch-gap: 25px; padding: 12px; }
     .table-block { margin-left: 0; }
     .hint { font-size: .8125rem; }
     .utility-button.utility-trigger { min-height: 35px; }
@@ -293,11 +323,18 @@
   <header>
     <div class="page-heading">
       <h1 id="page-title">思路与目标</h1>
-      <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-      </button>
+      <div class="page-heading-tools">
+        <div id="category-view-toggle" class="category-view-toggle" role="group" aria-label="类目视图" hidden>
+          <button type="button" class="utility-button" data-view-choice="outline" aria-pressed="true">提纲</button>
+          <button type="button" class="utility-button" data-view-choice="map" aria-pressed="false">思维导图</button>
+        </div>
+        <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        </button>
+      </div>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
+    <p class="hint" id="mind-map-hint" hidden>滑动查看导图，点节点回到对应提纲。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -305,6 +342,7 @@
     <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
+  <div id="mind-map" class="mind-map-viewport" role="region" aria-label="思维导图" tabindex="0" hidden></div>
   <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
@@ -363,6 +401,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=1"></script>
+<script src="outline-map.js?v=1"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=6"></script>
@@ -828,7 +867,7 @@
         siblings.splice(position, 1);
         return false;
       }
-      if (page === currentPage()) renderOutline(page);
+      if (page === currentPage()) renderCategoryView(page);
       return true;
     });
   }
@@ -890,6 +929,12 @@
   const pageList = document.querySelector("#page-list");
   const pageTitle = document.querySelector("#page-title");
   const editingHint = document.querySelector("#editing-hint");
+  const mindMapHint = document.querySelector("#mind-map-hint");
+  const mindMap = document.querySelector("#mind-map");
+  const categoryViews = document.querySelector("#category-view-toggle");
+  const categoryViewKey = "thoughts-goals-category-view-v1";
+  let categoryView = "outline";
+  let mappedPageId;
   const emptyNotebook = document.querySelector("#empty-notebook");
   const addCategory = document.querySelector("#add-category");
   const pageForm = document.querySelector("#page-form");
@@ -970,6 +1015,46 @@
     fitAll();
   }
 
+  function renderCategoryView(page) {
+    const showingMap = Boolean(page && categoryView === "map");
+    outline.hidden = showingMap;
+    mindMap.hidden = mindMapHint.hidden = !showingMap;
+    editingHint.hidden = addTheme.hidden = !page || showingMap;
+    categoryViews.hidden = !page;
+    categoryViews.closest("main").dataset.categoryView = showingMap ? "map" : "outline";
+    for (const button of categoryViews.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.viewChoice === categoryView));
+    }
+    if (!page) {
+      outline.replaceChildren();
+      mindMap.replaceChildren();
+      mappedPageId = undefined;
+    } else if (showingMap) {
+      renderOutlineMindMap(mindMap, page, result => revealOutlineSearchResult(result, true), mappedPageId !== page.id);
+      mappedPageId = page.id;
+    } else renderOutline(page);
+  }
+
+  function setCategoryView(view) {
+    if (view === categoryView) return;
+    categoryView = view;
+    renderCategoryView(currentPage());
+    try { localStorage.setItem(categoryViewKey, view); } catch { /* Keep the notebook database as a fallback. */ }
+    accessNotebookDatabase(view, categoryViewKey).catch(() => {});
+  }
+
+  async function restoreCategoryView() {
+    try {
+      const value = (await accessNotebookDatabase(undefined, categoryViewKey).catch(() => undefined)) ?? localStorage.getItem(categoryViewKey);
+      if (value === "map") categoryView = "map";
+    } catch { /* Start with the outline when browser storage is unavailable. */ }
+  }
+
+  categoryViews.addEventListener("click", event => {
+    const choice = event.target.closest("[data-view-choice]");
+    if (choice) setCategoryView(choice.dataset.viewChoice);
+  });
+
   function moveOutlineBlock(source, destination, requestedIndex) {
     return commitNotebook(async () => {
       const from = currentPage();
@@ -999,7 +1084,7 @@
     });
   }
 
-  function revealOutlineSearchResult(result) {
+  function revealOutlineSearchResult(result, previewOnly = false) {
     const page = notebook.pages.find(item => item.id === result.page.id);
     if (!page) return;
     selectPage(page.id);
@@ -1007,6 +1092,7 @@
       pageTitle.scrollIntoView({ block: "start" });
       return;
     }
+    setCategoryView("outline");
     let list = outline;
     let item;
     for (const index of result.path) {
@@ -1016,7 +1102,12 @@
       outlineBranches.get(list)?.expand();
     }
     item.scrollIntoView({ block: "center" });
-    if (result.cell) {
+    if (previewOnly) {
+      item.tabIndex = -1;
+      item.classList.add("outline-map-target");
+      item.addEventListener("blur", () => item.classList.remove("outline-map-target"), { once: true });
+      item.focus({ preventScroll: true });
+    } else if (result.cell) {
       const [row, column] = result.cell;
       item.querySelectorAll(".table-data-row")[row]?.querySelectorAll(".table-cell")[column]?.focus({ preventScroll: true });
       const editor = document.activeElement;
@@ -1051,15 +1142,13 @@
     backlinks.hidden = !page;
     backlinks.querySelector("summary").textContent = "被引用";
     emptyNotebook.hidden = Boolean(page);
-    editingHint.hidden = addTheme.hidden = !page;
     deleteCategory.disabled = renameCategory.disabled = !page;
     importButton.disabled = !page || importing;
     for (const button of pageList.querySelectorAll("button")) {
       if (button.dataset.pageId === String(page?.id)) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    if (page) renderOutline(page);
-    else outline.replaceChildren();
+    renderCategoryView(page);
   }
 
   function readSyncPages() {
@@ -1306,7 +1395,7 @@
     workspace.inert = true;
     try {
       notebook = await readNotebook();
-      await restoreCollapsedBranches();
+      await Promise.all([restoreCollapsedBranches(), restoreCategoryView()]);
       notebook.pages.forEach(addPageLink);
       showPage(currentPage());
       if (typeof BroadcastChannel === "function") {
@@ -1402,7 +1491,8 @@
 
         if (replacePlaceholder) rows.length = 0;
         rows.push(...imported);
-        if (target === currentPage()) {
+        if (target === currentPage() && categoryView === "map") renderCategoryView(target);
+        else if (target === currentPage()) {
           if (replacePlaceholder) outline.replaceChildren();
           const items = imported.map(row => buildRow(row, rows, outline, 1));
           outline.append(...items);
