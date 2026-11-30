@@ -221,7 +221,8 @@
   .mind-map-children > li::after { top: 50%; left: calc(var(--branch-gap) / -2); width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
   .mind-map-node { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); max-width: clamp(160px, 32vw, 340px); border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.5; text-align: left; }
   .mind-map-node:hover, .mind-map-node:focus-within { border-color: var(--focus); }
-  .mind-map-label { min-width: 0; border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
+  .mind-map-node[data-selected] { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
+  .mind-map-label { min-width: 0; border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .mind-map-label span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mind-map-node[data-editing] { width: clamp(160px, 32vw, 340px); }
   .mind-map-editor { width: 100%; min-width: 0; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 9px; background: var(--canvas); color: var(--text); font: inherit; line-height: 1.5; overflow-wrap: anywhere; }
@@ -241,7 +242,7 @@
   .outline-grid .table-data-row th .table-cell { background: var(--sidebar); font-weight: 650; }
   .table-dialog .table-header-option { display: flex; align-items: center; gap: 7px; }
   .table-dialog .table-header-option input { width: auto; }
-  .outline-undo:not([hidden]) { position: fixed; z-index: 3; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; }
+  .outline-undo:not([hidden]) { position: fixed; z-index: 5; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; }
   .outline-undo button { color: var(--link); }
   .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
   @media (min-width: 601px) {
@@ -352,7 +353,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
-    <p class="hint" id="mind-map-hint" hidden>点节点编辑，按 Tab 新增子节点。</p>
+    <p class="hint" id="mind-map-hint" hidden>单击选中，双击编辑。Tab 新增子节点，Del 删除。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -419,7 +420,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=4"></script>
+<script src="outline-map.js?v=5"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -1038,7 +1039,7 @@
     fitAll();
   }
 
-  function renderCategoryView(page, editingRow) {
+  function renderCategoryView(page, editingRow, selectedRow) {
     const showingMap = Boolean(page && categoryView === "map");
     if (!showingMap && mapExpanded) setMapExpanded(false);
     outline.hidden = showingMap;
@@ -1057,6 +1058,7 @@
     } else if (showingMap) {
       renderOutlineMindMap(mindMap, page, {
         editingRow,
+        selectedRow,
         unfold: () => { if (mapFitted) setMapFit(false); },
         update: (row, text) => { if (page === currentPage()) void saveMapRow(row, text); },
         commit: async (row, value) => {
@@ -1069,7 +1071,8 @@
           const error = await renameOutlineCategory(page.id, text);
           return { text, error };
         },
-        add: path => addMindMapChild(page.id, path)
+        add: path => addMindMapChild(page.id, path),
+        remove: (path, row) => removeMindMapNode(page.id, path, row)
       }, mappedPageId !== page.id);
       if (mapFitted) fitOutlineMindMap(mindMap, true);
       mappedPageId = page.id;
@@ -1082,17 +1085,26 @@
     return save();
   }
 
+  function mapOutlineLocation(page, path) {
+    let rows = page.rows;
+    const parents = [];
+    for (const index of path) {
+      const row = rows[index];
+      if (!row || row.table) return null;
+      parents.push({ row, text: row.text, index });
+      rows = row.children;
+    }
+    return { rows, parents };
+  }
+
   async function addMindMapChild(pageId, path) {
     if (path.length >= outlineMaxDepth) return false;
     const result = await commitNotebook(async () => {
       const page = currentPage();
       if (page?.id !== pageId || categoryView !== "map") return false;
-      let rows = page.rows;
-      for (const index of path) {
-        const parent = rows[index];
-        if (!parent || parent.table) return false;
-        rows = parent.children;
-      }
+      const location = mapOutlineLocation(page, path);
+      if (!location) return false;
+      const { rows } = location;
       const child = makeRow();
       const placeholder = !path.length && rows.length === 1 && isEmptyOutlineRow(rows[0]);
       const index = placeholder ? 0 : rows.length;
@@ -1105,6 +1117,29 @@
     });
     if (!result) return false;
     if (currentPage() === result.page && categoryView === "map") renderCategoryView(result.page, result.child);
+    return true;
+  }
+
+  async function removeMindMapNode(pageId, path, row) {
+    if (!path.length) return false;
+    const result = await commitNotebook(async () => {
+      const page = currentPage();
+      if (page?.id !== pageId || categoryView !== "map") return false;
+      const location = mapOutlineLocation(page, path.slice(0, -1));
+      if (!location) return false;
+      const { rows, parents } = location;
+      const index = path.at(-1);
+      if (rows[index] !== row) return false;
+      rows.splice(index, 1);
+      if (!(await save())) {
+        rows.splice(index, 0, row);
+        return false;
+      }
+      offerUndo(row.table ? "已删除表格" : "已删除节点", () => restoreOutlineRow(pageId, parents, index, row));
+      return { page, next: rows[index] ?? rows[index - 1] ?? parents.at(-1)?.row ?? null };
+    });
+    if (!result) return false;
+    if (currentPage() === result.page && categoryView === "map") renderCategoryView(result.page, undefined, result.next);
     return true;
   }
 

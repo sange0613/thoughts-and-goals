@@ -2,23 +2,36 @@ function hasMindMapContent(row, editingRow) {
   return Boolean(row === editingRow || row.table || row.text.trim() || row.children.some(child => hasMindMapContent(child, editingRow)));
 }
 
-function editableMindMapNode({ text, placeholder, label, multiline, limit, unfold, update, commit, addChild }) {
+function editableMindMapNode({ text, placeholder, label, multiline, limit, unfold, update, commit, addChild, remove }) {
   const node = document.createElement("div");
   node.className = "mind-map-node";
   const display = document.createElement("button");
   display.type = "button";
   display.className = "mind-map-label";
+  display.setAttribute("aria-pressed", "false");
   const content = document.createElement("span");
   display.append(content);
   node.append(display);
   let value = text;
   let finishEditing;
   let adding = false;
+  let removing = false;
+
+  function select(focus = false) {
+    const previous = node.closest(".mind-map-stage")?.querySelector('.mind-map-label[aria-pressed="true"]');
+    if (previous && previous !== display) {
+      previous.setAttribute("aria-pressed", "false");
+      previous.closest(".mind-map-node").removeAttribute("data-selected");
+    }
+    display.setAttribute("aria-pressed", "true");
+    node.setAttribute("data-selected", "");
+    if (focus) display.focus({ preventScroll: true });
+  }
 
   function showText() {
     const shown = value || placeholder;
     content.textContent = display.title = shown;
-    display.setAttribute("aria-label", `${label}：${shown}`);
+    display.setAttribute("aria-label", shown);
   }
 
   async function add() {
@@ -36,8 +49,9 @@ function editableMindMapNode({ text, placeholder, label, multiline, limit, unfol
     return true;
   }
 
-  display.addEventListener("click", () => {
+  function startEditing() {
     if (finishEditing) return;
+    select();
     unfold();
     node.querySelector(".mind-map-edit-error")?.remove();
     const editor = document.createElement(multiline ? "textarea" : "input");
@@ -106,10 +120,28 @@ function editableMindMapNode({ text, placeholder, label, multiline, limit, unfol
     node.scrollIntoView({ block: "nearest", inline: "nearest" });
     editor.focus({ preventScroll: true });
     editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+  display.addEventListener("focus", () => select());
+  display.addEventListener("click", () => select(true));
+  display.addEventListener("dblclick", event => {
+    event.preventDefault();
+    startEditing();
   });
-  display.addEventListener("keydown", handleTab);
+  display.addEventListener("keydown", async event => {
+    if (event.isComposing || event.keyCode === 229 || handleTab(event)) return;
+    if (event.key === "Enter" || event.key === "F2") {
+      event.preventDefault();
+      startEditing();
+    } else if (remove && ["Delete", "Backspace"].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey &&
+      display.getAttribute("aria-pressed") === "true") {
+      event.preventDefault();
+      if (event.repeat || removing) return;
+      removing = true;
+      try { await remove(); } finally { removing = false; }
+    }
+  });
   showText();
-  return { node, display };
+  return { node, display, startEditing, select };
 }
 
 function renderOutlineMindMap(viewport, page, actions, centerRoot) {
@@ -120,12 +152,13 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
   geometry.className = "mind-map-geometry";
   const tree = document.createElement("div");
   tree.className = "mind-map-branch";
-  const { node: root } = editableMindMapNode({ text: page.title, label: "编辑类目名称", limit: 60,
+  const { node: root, select: selectRoot } = editableMindMapNode({ text: page.title, label: "编辑类目名称", limit: 60,
     unfold: actions.unfold, commit: actions.rename, addChild: () => actions.add([]) });
   root.classList.add("mind-map-root");
   tree.append(root);
 
   let editorToOpen;
+  let selectionToFocus;
   function addBranches(branch, rows, parent) {
     const list = document.createElement("ul");
     list.className = "mind-map-children";
@@ -134,12 +167,14 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
       const path = parent.concat(index);
       const item = document.createElement("li");
       item.className = "mind-map-branch";
-      const { node, display } = editableMindMapNode({ text: row.table ? row.table.title : row.text,
+      const { node, display, startEditing, select } = editableMindMapNode({ text: row.table ? row.table.title : row.text,
         placeholder: row.table ? "表格" : "未命名条目", label: row.table ? "编辑表格标题" : "编辑节点文字",
         multiline: !row.table, limit: row.table ? 60 : undefined, unfold: actions.unfold,
         update: value => actions.update(row, value), commit: value => actions.commit(row, value),
-        addChild: !row.table && path.length < outlineMaxDepth ? () => actions.add(path) : undefined });
-      if (row === actions.editingRow) editorToOpen = display;
+        addChild: !row.table && path.length < outlineMaxDepth ? () => actions.add(path) : undefined,
+        remove: () => actions.remove(path, row) });
+      if (row === actions.editingRow) editorToOpen = startEditing;
+      if (row === actions.selectedRow) selectionToFocus = select;
       node.dataset.depth = String(path.length);
       node.toggleAttribute("data-done", row.done);
       if (row.table) {
@@ -161,7 +196,7 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
   if (!tree.querySelector("ul")) {
     const empty = document.createElement("p");
     empty.className = "mind-map-empty";
-    empty.textContent = "还没有条目，切回提纲即可添加。";
+    empty.textContent = "选中中心主题后按 Tab 添加一级分支。";
     stage.append(empty);
   }
   if (centerRoot) {
@@ -169,7 +204,8 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
     const fitsAtTop = offset + root.offsetHeight <= viewport.clientHeight;
     viewport.scrollTo(0, fitsAtTop ? 0 : Math.max(0, offset - (viewport.clientHeight - root.offsetHeight) / 2));
   } else viewport.scrollTo(scrollLeft, scrollTop);
-  editorToOpen?.click();
+  if (editorToOpen) editorToOpen();
+  else if (actions.selectedRow !== undefined) (selectionToFocus ?? selectRoot)(true);
 }
 
 function fitOutlineMindMap(viewport, active) {
