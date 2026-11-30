@@ -148,6 +148,27 @@
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: var(--button); font: inherit; cursor: pointer; }
   .add-theme:hover { background: var(--button-hover); }
+  .table-block { min-width: 0; margin: 8px 0 16px 18px; }
+  .table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: 5px; color: var(--muted); font-size: .75rem; }
+  .table-title { flex: 1 1 100px; min-width: 0; border: 0; background: transparent; color: var(--text); padding: 6px 0; font: inherit; font-weight: 650; }
+  .table-scroll { width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+  .outline-grid { border-spacing: 0; table-layout: fixed; text-align: left; }
+  .outline-grid :is(th, td) { padding: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .outline-grid tbody tr:last-child td { border-bottom: 0; }
+  .outline-grid th { padding: 4px 7px; color: var(--muted); background: var(--sidebar); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+  .outline-grid th select { margin-left: 4px; padding: 2px; border: 0; border-radius: 3px; color: var(--muted); background: var(--sidebar); font: inherit; }
+  .table-cell { display: block; width: 100%; min-height: 34px; border: 0; padding: 6px 8px; background: var(--canvas); color: var(--text); font: inherit; font-size: .875rem; }
+  .table-cell:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+  .table-dialog { width: min(360px, calc(100vw - 28px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--panel-border); border-radius: 9px; background: var(--panel); color: var(--text); box-shadow: 0 12px 36px var(--shadow); }
+  .table-dialog::backdrop { background: #0005; }
+  .table-dialog h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  .table-dialog label { display: grid; gap: 4px; margin-bottom: 8px; color: var(--muted); font-size: .8125rem; }
+  .table-dialog :is(input, select) { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--input-border); border-radius: 5px; background: var(--canvas); color: var(--text); font: inherit; }
+  .table-dialog label[hidden] { display: none; }
+  .table-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .table-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; font-size: .875rem; }
+  .table-dialog-actions button[type="submit"] { color: var(--selected-text); background: var(--selected); padding-inline: 12px; }
+  #table-dialog-status { color: var(--danger); font-size: .8125rem; }
   .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
   @media (max-width: 1024px) {
     .utility-row { display: grid; justify-content: start; gap: 2px; }
@@ -158,6 +179,7 @@
     .sidebar h2 { padding-inline: 5px; }
     .sidebar .page-link { padding-inline: 5px; font-size: .8125rem; }
     main { padding-inline: 12px; }
+    .table-block { margin-left: 0; }
     .hint { font-size: .8125rem; }
     .utility-button.utility-trigger { min-height: 35px; }
   }
@@ -233,7 +255,7 @@
 <main>
   <header>
     <h1 id="page-title">思路与目标</h1>
-    <p class="hint" id="editing-hint">输入 / 选择类目。＋添加下一级，回车新增同级，点行首标记完成。</p>
+    <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
     <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
@@ -241,8 +263,32 @@
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
-<script src="document-import.js?v=2"></script>
-<script src="notebook-sync.js?v=3"></script>
+<dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title">
+  <h2 id="table-dialog-title">插入表格</h2>
+  <form id="table-structure-form">
+    <label>模板<select id="table-template-choice"></select></label>
+    <div class="table-dimensions">
+      <label>行数<input id="table-row-count" type="number" min="1" step="1" required></label>
+      <label>列数<input id="table-column-count" type="number" min="1" step="1" required></label>
+    </div>
+    <label>列宽<select id="table-width"><option value="">保留列宽</option></select></label>
+    <div class="table-dialog-actions">
+      <button class="utility-button table-cancel" type="button">取消</button>
+      <button class="utility-button" type="submit">确定</button>
+    </div>
+  </form>
+  <form id="table-template-form" hidden>
+    <label>模板名称<input id="table-template-name" type="text" maxlength="60" required></label>
+    <div class="table-dialog-actions">
+      <button class="utility-button table-cancel" type="button">取消</button>
+      <button class="utility-button" type="submit">保存</button>
+    </div>
+  </form>
+  <p id="table-dialog-status" role="status"></p>
+</dialog>
+<script src="outline-tables.js?v=1"></script>
+<script src="document-import.js?v=3"></script>
+<script src="notebook-sync.js?v=5"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -259,11 +305,11 @@
   function parseNotebook(saved) {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed?.pages)) return null;
-    const { pages, deletedTitles, removedPages } = parsed;
+    const { pages, deletedTitles, removedPages, tableTemplates } = parsed;
     const activeId = pages.some(page => page.id === parsed.activeId) ? parsed.activeId : pages[0]?.id ?? null;
     const removals = Array.isArray(removedPages) ? removedPages :
       (Array.isArray(deletedTitles) ? deletedTitles.map(categoryRemoval) : []);
-    return { activeId, pages, removedPages: removals };
+    return { activeId, pages, removedPages: removals, tableTemplates: Array.isArray(tableTemplates) ? tableTemplates : [] };
   }
 
   function categoryRemoval(title) {
@@ -280,7 +326,7 @@
     } catch {
       showStorageError();
     }
-    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }], removedPages: [] };
+    return { activeId: 1, pages: [{ id: 1, title: "思路与目标", rows }], removedPages: [], tableTemplates: [] };
   }
 
   function showStorageError() {
@@ -378,7 +424,8 @@
 
   function focusRow(item) {
     const field = item.querySelector("textarea");
-    if (field.hidden) item.querySelector(".category-reference").focus();
+    if (!field) item.querySelector(".table-cell")?.focus();
+    else if (field.hidden) item.querySelector(".category-reference").focus();
     else {
       field.focus();
       fit(field);
@@ -397,6 +444,18 @@
   function buildRow(row, siblings, list, depth) {
     const item = document.createElement("li");
     item.className = "level-" + depth;
+    if (row.table) {
+      item.append(createOutlineTableBlock(row.table, {
+        save,
+        edit: () => tableDialog.open(row.table, table => changeTableBlock(item, row, siblings, list, depth, table)),
+        template: () => tableDialog.saveAsTemplate(row.table),
+        remove: async () => {
+          if (!window.confirm("删除整张表格及其内容？")) return;
+          if (await changeTableBlock(item, row, siblings, list, depth)) addTheme.focus();
+        }
+      }));
+      return item;
+    }
     item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
     const line = item.firstElementChild;
     const field = line.querySelector("textarea");
@@ -465,19 +524,27 @@
         picker.id = "category-picker";
         picker.className = "category-picker";
         picker.setAttribute("role", "listbox");
-        picker.setAttribute("aria-label", "选择类目");
+        picker.setAttribute("aria-label", "选择类目或插入表格");
         picker.addEventListener("mousedown", event => event.preventDefault());
         line.append(picker);
         field.setAttribute("aria-controls", picker.id);
       }
-      choices = notebook.pages.filter(page => page.title.toLowerCase().includes(query.trim().toLowerCase()));
-      const options = choices.map((page, index) => {
+      const search = query.trim().toLowerCase();
+      choices = notebook.pages.filter(page => page.title.toLowerCase().includes(search))
+        .map(page => ({ label: page.title, run: () => chooseCategory(page) }));
+      if (search && "表格".startsWith(search)) {
+        choices.unshift({ label: "插入表格", run: () => {
+          closePicker(true);
+          tableDialog.open(undefined, table => changeTableBlock(item, row, siblings, list, depth, table, true));
+        } });
+      }
+      const options = choices.map(({ label, run }, index) => {
         const option = document.createElement("div");
         option.id = `${picker.id}-${index}`;
         option.className = "category-option";
         option.setAttribute("role", "option");
-        option.textContent = page.title;
-        option.addEventListener("click", () => chooseCategory(page));
+        option.textContent = label;
+        option.addEventListener("click", run);
         return option;
       });
       if (!options.length) {
@@ -548,7 +615,7 @@
           closePicker(true);
           fit(field);
         } else if (event.key === "Enter") {
-          if (choices[choiceIndex]) chooseCategory(choices[choiceIndex]);
+          choices[choiceIndex]?.run();
         } else if (choices.length) {
           const step = event.key === "ArrowDown" ? 1 : -1;
           highlightChoice((choiceIndex + step + choices.length) % choices.length, true);
@@ -581,6 +648,45 @@
       save();
     });
     return item;
+  }
+
+  function isEmptyOutlineRow(row) {
+    return !row.text && !row.done && !row.table && row.children.length === 0;
+  }
+
+  function changeTableBlock(item, row, siblings, list, depth, table, inserting = false) {
+    return commitNotebook(async () => {
+      const position = siblings.indexOf(row);
+      if (position === -1 || !item.isConnected) return false;
+      const addAfter = inserting && !isEmptyOutlineRow(row);
+      const index = position + Number(addAfter);
+      const updated = table ? [{ ...makeRow(), table }] : [];
+      const previous = siblings.splice(index, Number(!addAfter), ...updated);
+      if (!(await save())) {
+        siblings.splice(index, updated.length, ...previous);
+        return false;
+      }
+      if (!table) {
+        item.remove();
+        return true;
+      }
+      const next = buildRow(updated[0], siblings, list, depth);
+      if (addAfter) item.after(next);
+      else item.replaceWith(next);
+      return next.querySelector(".table-cell");
+    });
+  }
+
+  function saveOutlineTableTemplate(name, table, key = outlineTableTemplatePrefix + crypto.randomUUID()) {
+    return commitNotebook(async () => {
+      const saved = { title: key, rows: [{ ...makeRow(name), table }] };
+      const updating = notebook.tableTemplates.some(item => item.title === key);
+      const tableTemplates = updating ? notebook.tableTemplates.map(item => item.title === key ? saved : item) :
+        notebook.tableTemplates.concat(saved);
+      if (!(await save({ ...notebook, tableTemplates }))) return false;
+      notebook.tableTemplates = tableTemplates;
+      return true;
+    });
   }
 
   const pageList = document.querySelector("#page-list");
@@ -680,7 +786,7 @@
 
   function readSyncPages() {
     const pages = notebook.pages.map(({ title, rows }) => ({ title, rows }));
-    return structuredClone(pages.concat(notebook.removedPages));
+    return structuredClone(pages.concat(notebook.tableTemplates, notebook.removedPages));
   }
 
   function currentTitleResolver() {
@@ -703,14 +809,17 @@
 
   async function refreshNotebookFromSameBrowser() {
     const latest = await readNotebook();
-    const content = ({ pages, removedPages }) => JSON.stringify({ pages, removedPages });
+    const content = ({ pages, removedPages, tableTemplates }) => JSON.stringify({ pages, removedPages, tableTemplates });
     if (content(latest) === content(notebook)) return;
     await commitNotebook(async () => {
       const fresh = await readNotebook();
       const existing = new Map(notebook.pages.map(page => [page.id, page]));
       const pages = fresh.pages.map(page => JSON.stringify(existing.get(page.id)) === JSON.stringify(page)
         ? existing.get(page.id) : page);
-      if (content(fresh) !== content(notebook)) displayNotebookPages(pages, fresh.removedPages);
+      if (content(fresh) !== content(notebook)) {
+        notebook.tableTemplates = fresh.tableTemplates;
+        displayNotebookPages(pages, fresh.removedPages);
+      }
     });
   }
 
@@ -731,12 +840,14 @@
         if (!existing.has(nextTitle)) existing.set(nextTitle, page);
       }
       const removedPages = merged.filter(page => page.deleted);
-      const pages = merged.filter(page => !page.deleted).map(({ title, rows }) => {
+      const tableTemplates = merged.filter(isOutlineTableTemplate);
+      const pages = merged.filter(page => !page.deleted && !isOutlineTableTemplate(page)).map(({ title, rows }) => {
         const page = existing.get(title);
         return page?.title === title && JSON.stringify(page.rows) === JSON.stringify(rows) ? page :
           { id: page?.id ?? crypto.randomUUID(), title, rows };
       });
-      if (!(await save({ ...notebook, pages, removedPages }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
+      if (!(await save({ ...notebook, pages, removedPages, tableTemplates }, false))) throw new Error("云端内容未能写入本机，已保留本机提纲。");
+      notebook.tableTemplates = tableTemplates;
       displayNotebookPages(pages, removedPages);
       return needsPush;
     });
@@ -801,7 +912,7 @@
   pageForm.addEventListener("submit", async event => {
     event.preventDefault();
     const title = categoryName.value.trim();
-    if (!title || notebook.pages.some(page => page.title === title)) {
+    if (!title || title.includes("\u0000") || notebook.pages.some(page => page.title === title)) {
       categoryName.setCustomValidity(title ? "这个类目已存在。" : "请输入类目名称。");
       categoryName.reportValidity();
       return;
@@ -810,7 +921,7 @@
       const page = { id: crypto.randomUUID(), title, rows: [makeRow()] };
       const pages = [...notebook.pages, page];
       const removedPages = notebook.removedPages.filter(page => page.title !== title);
-      if (!(await save({ activeId: page.id, pages, removedPages }))) return false;
+      if (!(await save({ ...notebook, activeId: page.id, pages, removedPages }))) return false;
       closePageForm();
       displayNotebookPages(pages, removedPages, page.id);
       return true;
@@ -852,7 +963,7 @@
       const page = notebook.pages.find(item => item.id === id);
       if (!page) return false;
       if (title === page.title) return true;
-      if (!title || notebook.pages.some(item => item.title === title)) {
+      if (!title || title.includes("\u0000") || notebook.pages.some(item => item.title === title)) {
         newCategoryName.setCustomValidity(title ? "这个类目已存在。" : "请输入类目名称。");
         return false;
       }
@@ -886,7 +997,7 @@
       const nextPage = pages[index] ?? pages[index - 1];
       const activeId = currentPage()?.id === page.id ? nextPage?.id ?? null : notebook.activeId;
       const removedPages = notebook.removedPages.concat(categoryRemoval(notebook.pages[index].title));
-      if (!(await save({ activeId, pages, removedPages }))) return false;
+      if (!(await save({ ...notebook, activeId, pages, removedPages }))) return false;
       closePageForm();
       displayNotebookPages(pages, removedPages, activeId);
       return true;
@@ -922,6 +1033,7 @@
     }
   }
 
+  const tableDialog = createOutlineTableDialog({ templates: () => notebook.tableTemplates, saveTemplate: saveOutlineTableTemplate });
   initializeNotebook();
   window.addEventListener("resize", fitAll);
   addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
@@ -945,8 +1057,7 @@
         const target = notebook.pages.find(item => item.id === page.id);
         if (!target) throw new DocumentImportError("要导入的类目已删除。");
         const { rows } = target;
-        const replacePlaceholder = rows.length === 1 && !rows[0].text &&
-          !rows[0].done && rows[0].children.length === 0;
+        const replacePlaceholder = rows.length === 1 && isEmptyOutlineRow(rows[0]);
         const nextRows = replacePlaceholder ? imported : rows.concat(imported);
         const pages = notebook.pages.map(item => item === target ? { ...target, rows: nextRows } : item);
         if (!(await save({ ...notebook, pages }))) throw new DocumentImportError("浏览器存储空间不足或不可用，文档未导入。");

@@ -71,7 +71,12 @@ function readJsonOutline(text, maxDepth) {
       }
       if (depth > maxDepth) throw new DocumentImportError(`提纲超过 ${maxDepth} 层，文档未导入。`);
       if (++count > 3000) throw new DocumentImportError("提纲超过 3000 条，请拆分后导入。");
-      return { text: row.text, done: row.done, children: copyRows(row.children, depth + 1) };
+      const result = { text: row.text, done: row.done, children: copyRows(row.children, depth + 1) };
+      if (row.table !== undefined) {
+        if (row.children.length || !validOutlineTable(row.table)) throw new DocumentImportError("提纲中的表格格式有误，文档未导入。");
+        result.table = row.table;
+      }
+      return result;
     });
   }
   return copyRows(data.rows, 1);

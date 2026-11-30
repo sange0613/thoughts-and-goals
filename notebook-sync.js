@@ -20,7 +20,7 @@ function notebookPageHash(page) {
 }
 
 function categoryNameResolver(pages) {
-  const currentTitles = new Set(pages.filter(page => !page.deleted).map(page => page.title));
+  const currentTitles = new Set(pages.filter(page => !page.deleted && !isOutlineTableTemplate(page)).map(page => page.title));
   const aliases = new Map(pages.filter(page => page.renamedTo).map(page => [page.title, page.renamedTo]));
   return title => {
     if (!aliases.has(title) || currentTitles.has(title)) return title;
@@ -54,9 +54,12 @@ function updateCategoryReferences(rows, resolveTitle) {
 }
 
 function blankNotebookRows(rows) {
-  return rows.length === 0 || (rows.length === 1 && !rows[0].text && !rows[0].done && !rows[0].children.length);
+  return rows.length === 0 || (rows.length === 1 && !rows[0].text && !rows[0].done && !rows[0].table && !rows[0].children.length);
 }
 
+function containsOutlineTable(rows) {
+  return rows.some(row => row.table || containsOutlineTable(row.children));
+}
 async function mergeNotebookPages(base, local, remote) {
   const localByTitle = new Map(local.map(page => [page.title, page]));
   const remoteByTitle = new Map(remote.map(page => [page.title, page]));
@@ -112,11 +115,11 @@ async function mergeNotebookPages(base, local, remote) {
     const copy = conflictCopy(title, rows, await notebookRowHash(rows));
     if (copy) pages.push(copy);
   }
-  const active = pages.filter(page => !page.deleted).map(page => {
+  const active = pages.filter(page => !page.deleted && !isOutlineTableTemplate(page)).map(page => {
     const rows = updateCategoryReferences(page.rows, resolveTitle);
     return rows === page.rows ? page : { ...page, rows };
   });
-  const merged = active.concat(pages.filter(page => page.deleted));
+  const merged = active.concat(pages.filter(isOutlineTableTemplate), pages.filter(page => page.deleted));
   const hashes = new Map(await Promise.all(merged.map(async page => [page.title, await notebookPageHash(page)])));
   return { pages: merged, hashes };
 }
@@ -136,11 +139,14 @@ function parseCloudNotebook(text) {
   const titles = new Set();
   function validRows(rows, depth = 1) {
     return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
-      typeof row.done === "boolean" && validRows(row.children, depth + 1));
+      typeof row.done === "boolean" && validRows(row.children, depth + 1) &&
+      (row.table === undefined || (data.version === 5 && !row.children.length && validOutlineTable(row.table))));
   }
-  if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2, 3, 5].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
     if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
+    if (isOutlineTableTemplate(page) && (data.version !== 5 || page.deleted || page.renamedTo || page.rows.length !== 1 ||
+      !page.rows[0].table || !page.rows[0].text || page.rows[0].text.length > 60)) return false;
     if (page.renamedTo !== undefined && (data.version < 3 || !page.deleted || typeof page.renamedTo !== "string" ||
       !page.renamedTo || page.renamedTo.length > 60 || page.renamedTo === page.title ||
       typeof page.previousHash !== "string" || !/^[\da-f]{64}$/u.test(page.previousHash))) return false;
@@ -184,7 +190,8 @@ async function openNotebookCloud(code, modules) {
     if (JSON.stringify(merged.pages) !== JSON.stringify(remote.pages)) {
       let version = remote.version;
       if (merged.pages.some(page => page.deleted)) version = Math.max(version, 2);
-      if (merged.pages.some(page => page.renamedTo)) version = 3;
+      if (merged.pages.some(page => page.renamedTo)) version = Math.max(version, 3);
+      if (merged.pages.some(page => containsOutlineTable(page.rows))) version = 5;
       const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));
