@@ -195,16 +195,17 @@
   .outline-backlinks { margin-top: 5px; color: var(--muted); font-size: .8125rem; }
   .outline-backlinks summary { width: fit-content; cursor: pointer; padding-block: 3px; }
   .outline-backlinks-list { max-height: 200px; overflow: auto; }
-  main[data-category-view="map"] { max-width: none; padding-inline: clamp(8px, 2vw, 30px); }
+  main[data-category-view="map"] { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: none; padding-inline: clamp(8px, 2vw, 30px); padding-bottom: 12px; }
+  main[data-category-view="map"] > header { flex: none; }
   .map-view-action { min-height: 34px; color: var(--muted); white-space: nowrap; font-size: .75rem; }
   html.category-map-expanded { overflow: hidden; }
   html.category-map-expanded .sidebar { visibility: hidden; }
-  main[data-category-view="map"][data-map-expanded] { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; padding-block: 12px; background: var(--canvas); }
+  main[data-category-view="map"][data-map-expanded] { position: fixed; inset: 0; z-index: 4; padding-block: 12px; background: var(--canvas); }
   main[data-map-expanded] header { margin-bottom: 8px; }
   main[data-map-expanded] h1 { align-self: center; margin-bottom: 0; font-size: clamp(1.12rem, 3vw, 1.6rem); }
   main[data-map-expanded] :is(#mind-map-hint, #outline-backlinks, #category-view-toggle, #open-outline-search) { display: none; }
-  main[data-map-expanded] .mind-map-viewport { flex: 1; min-height: 0; max-height: none; }
-  .mind-map-viewport { max-height: min(68vh, 680px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  .mind-map-viewport { flex: 1; min-height: 160px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  main[data-map-expanded] .mind-map-viewport { min-height: 0; }
   .mind-map-geometry.is-fitted { position: relative; margin: 0 auto; overflow: hidden; }
   .mind-map-geometry.is-fitted .mind-map-stage { position: absolute; top: 0; left: 0; min-width: 0; transform-origin: top left; }
   .mind-map-stage { --branch-gap: 34px; display: flex; align-items: center; gap: 14px; width: max-content; min-width: 100%; min-height: 235px; padding: 18px; }
