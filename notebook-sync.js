@@ -1,5 +1,6 @@
 const dashboardSyncKey = "project-suite-sync-code-v1";
 const notebookSyncKey = "thoughts-goals-sync-v1";
+const outlineMaxDepth = 12;
 const syncEncoder = new TextEncoder();
 
 function normalizeNotebookSyncCode(value) {
@@ -62,6 +63,9 @@ function containsOutlineTable(rows) {
 }
 function containsTableHeader(rows) {
   return rows.some(row => row.table?.header || containsTableHeader(row.children));
+}
+function containsDeepOutline(rows, depth = 1) {
+  return rows.some(row => depth > 3 || containsDeepOutline(row.children, depth + 1));
 }
 async function mergeNotebookPages(base, local, remote) {
   const localByTitle = new Map(local.map(page => [page.title, page]));
@@ -140,13 +144,14 @@ async function notebookCloudCredentials(code) {
 function parseCloudNotebook(text) {
   const data = JSON.parse(text);
   const titles = new Set();
+  const maxDepth = data?.version === 4 || data?.version === 7 ? outlineMaxDepth : 3;
   function validRows(rows, depth = 1) {
-    return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
+    return Array.isArray(rows) && rows.every(row => depth <= maxDepth && typeof row?.text === "string" &&
       typeof row.done === "boolean" && validRows(row.children, depth + 1) &&
       (row.table === undefined || (data.version >= 5 && !row.children.length && validOutlineTable(row.table) &&
         (!row.table.header || data.version >= 6))));
   }
-  if (![1, 2, 3, 5, 6].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2, 3, 4, 5, 6, 7].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
     if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
     if (isOutlineTableTemplate(page) && (data.version < 5 || page.deleted || page.renamedTo || page.rows.length !== 1 ||
@@ -196,7 +201,8 @@ async function openNotebookCloud(code, modules) {
       if (merged.pages.some(page => page.deleted)) version = Math.max(version, 2);
       if (merged.pages.some(page => page.renamedTo)) version = Math.max(version, 3);
       if (merged.pages.some(page => containsOutlineTable(page.rows))) version = Math.max(version, 5);
-      if (merged.pages.some(page => containsTableHeader(page.rows))) version = 6;
+      if (merged.pages.some(page => containsTableHeader(page.rows))) version = Math.max(version, 6);
+      if (merged.pages.some(page => containsDeepOutline(page.rows))) version = 7;
       const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));

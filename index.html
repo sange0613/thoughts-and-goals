@@ -95,7 +95,7 @@
   header { margin-bottom: clamp(19px, 3vw, 30px); }
   .page-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; column-gap: 8px; }
   .page-heading h1 { flex: 1 1 auto; min-width: 0; }
-  .page-heading-tools { display: flex; align-items: center; gap: 4px; }
+  .page-heading-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .category-view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--sidebar); color: var(--muted); white-space: nowrap; font-size: .75rem; }
   .category-view-toggle[hidden] { display: none; }
   .category-view-toggle .utility-button { min-height: 28px; padding: 3px 7px; }
@@ -126,6 +126,7 @@
   .utility-status[data-error] { color: var(--danger); }
   ul { list-style: none; padding: 0; margin: 0; }
   li > ul { margin-left: 13px; border-left: 1px solid var(--border); padding-left: 13px; }
+  #outline li:not(.level-1, .level-2) > ul { margin-left: 6px; padding-left: 6px; }
   li.level-1 { margin-bottom: 20px; }
   li.level-2 { margin-top: 4px; }
   .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
@@ -194,8 +195,18 @@
   .outline-backlinks { margin-top: 5px; color: var(--muted); font-size: .8125rem; }
   .outline-backlinks summary { width: fit-content; cursor: pointer; padding-block: 3px; }
   .outline-backlinks-list { max-height: 200px; overflow: auto; }
-  main[data-category-view="map"] { max-width: 1120px; }
+  main[data-category-view="map"] { max-width: none; padding-inline: clamp(8px, 2vw, 30px); }
+  .map-view-action { min-height: 34px; color: var(--muted); white-space: nowrap; font-size: .75rem; }
+  html.category-map-expanded { overflow: hidden; }
+  html.category-map-expanded .sidebar { visibility: hidden; }
+  main[data-category-view="map"][data-map-expanded] { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; padding-block: 12px; background: var(--canvas); }
+  main[data-map-expanded] header { margin-bottom: 8px; }
+  main[data-map-expanded] h1 { align-self: center; margin-bottom: 0; font-size: clamp(1.12rem, 3vw, 1.6rem); }
+  main[data-map-expanded] :is(#mind-map-hint, #outline-backlinks, #category-view-toggle, #open-outline-search) { display: none; }
+  main[data-map-expanded] .mind-map-viewport { flex: 1; min-height: 0; max-height: none; }
   .mind-map-viewport { max-height: min(68vh, 680px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  .mind-map-geometry.is-fitted { position: relative; margin: 0 auto; overflow: hidden; }
+  .mind-map-geometry.is-fitted .mind-map-stage { position: absolute; top: 0; left: 0; min-width: 0; transform-origin: top left; }
   .mind-map-stage { --branch-gap: 34px; display: flex; align-items: center; gap: 14px; width: max-content; min-width: 100%; min-height: 235px; padding: 18px; }
   .mind-map-branch { position: relative; display: flex; align-items: center; }
   .mind-map-branch > .mind-map-children { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0 0 0 var(--branch-gap); border: 0; }
@@ -207,7 +218,7 @@
   .mind-map-children > li:last-child::before { bottom: 50%; }
   .mind-map-children > li:only-child::before { display: none; }
   .mind-map-children > li::after { top: 50%; left: calc(var(--branch-gap) / -2); width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
-  .mind-map-node { flex: none; max-width: clamp(138px, 28vw, 245px); border: 1px solid var(--panel-border); border-radius: 6px; padding: 7px 10px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+  .mind-map-node { flex: none; max-width: clamp(138px, 30vw, 320px); border: 1px solid var(--panel-border); border-radius: 6px; padding: 7px 10px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
   button.mind-map-node { cursor: pointer; }
   button.mind-map-node:hover { border-color: var(--focus); background: var(--selected); }
   .mind-map-root { border-color: var(--input-border); background: var(--selected); color: var(--selected-text); font-weight: 700; }
@@ -254,6 +265,7 @@
     textarea, .category-reference { padding-block: 10px; }
     .mark { flex-basis: 22px; width: 22px; }
     li > ul { margin-left: 7px; padding-left: 5px; }
+    #outline li:not(.level-1, .level-2) > ul { margin-left: 2px; padding-left: 3px; }
   }
 </style>
 </head>
@@ -328,6 +340,8 @@
           <button type="button" class="utility-button" data-view-choice="outline" aria-pressed="true">提纲</button>
           <button type="button" class="utility-button" data-view-choice="map" aria-pressed="false">思维导图</button>
         </div>
+        <button type="button" class="utility-button map-view-action" id="fit-mind-map" aria-pressed="false" hidden>适合屏幕</button>
+        <button type="button" class="utility-button map-view-action" id="expand-mind-map" aria-pressed="false" hidden>全屏</button>
         <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
         </button>
@@ -400,11 +414,11 @@
   <p id="table-dialog-status" role="status"></p>
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
-<script src="outline-organization.js?v=1"></script>
-<script src="outline-map.js?v=1"></script>
+<script src="outline-organization.js?v=2"></script>
+<script src="outline-map.js?v=2"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
-<script src="notebook-sync.js?v=6"></script>
+<script src="notebook-sync.js?v=7"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -588,7 +602,7 @@
     const editReference = line.querySelector(".edit-reference");
     const add = line.querySelector(".add");
     const remove = line.querySelector(".remove");
-    const level = names[depth - 1];
+    const level = names[depth - 1] ?? `第 ${depth} 级子项`;
     const children = document.createElement("ul");
     const branchToggle = line.querySelector(".outline-toggle");
     field.value = row.text;
@@ -769,8 +783,8 @@
       event.preventDefault();
       insertRow(siblings, list, depth, siblings.indexOf(row) + 1);
     });
-    if (depth < names.length) {
-      const childName = names[depth];
+    if (depth < outlineMaxDepth) {
+      const childName = names[depth] ?? "子项";
       item.append(children);
       setupOutlineBranch(branchToggle, children, list, row, siblings);
       add.setAttribute("aria-label", "新增" + childName);
@@ -932,9 +946,14 @@
   const mindMapHint = document.querySelector("#mind-map-hint");
   const mindMap = document.querySelector("#mind-map");
   const categoryViews = document.querySelector("#category-view-toggle");
+  const fitMindMap = document.querySelector("#fit-mind-map");
+  const expandMindMap = document.querySelector("#expand-mind-map");
+  const categoryMain = categoryViews.closest("main");
   const categoryViewKey = "thoughts-goals-category-view-v1";
   let categoryView = "outline";
   let mappedPageId;
+  let mapExpanded = false;
+  let mapFitted = false;
   const emptyNotebook = document.querySelector("#empty-notebook");
   const addCategory = document.querySelector("#add-category");
   const pageForm = document.querySelector("#page-form");
@@ -1017,11 +1036,13 @@
 
   function renderCategoryView(page) {
     const showingMap = Boolean(page && categoryView === "map");
+    if (!showingMap && mapExpanded) setMapExpanded(false);
     outline.hidden = showingMap;
     mindMap.hidden = mindMapHint.hidden = !showingMap;
     editingHint.hidden = addTheme.hidden = !page || showingMap;
     categoryViews.hidden = !page;
-    categoryViews.closest("main").dataset.categoryView = showingMap ? "map" : "outline";
+    expandMindMap.hidden = !showingMap;
+    categoryMain.dataset.categoryView = showingMap ? "map" : "outline";
     for (const button of categoryViews.querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.viewChoice === categoryView));
     }
@@ -1031,9 +1052,42 @@
       mappedPageId = undefined;
     } else if (showingMap) {
       renderOutlineMindMap(mindMap, page, result => revealOutlineSearchResult(result, true), mappedPageId !== page.id);
+      if (mapFitted) fitOutlineMindMap(mindMap, true);
       mappedPageId = page.id;
     } else renderOutline(page);
   }
+
+  function setMapFit(enabled) {
+    mapFitted = enabled;
+    fitOutlineMindMap(mindMap, enabled);
+    fitMindMap.textContent = enabled ? "原始大小" : "适合屏幕";
+    fitMindMap.setAttribute("aria-pressed", String(enabled));
+  }
+
+  function setMapExpanded(expanded) {
+    if (mapExpanded === expanded) return;
+    mapExpanded = expanded;
+    categoryMain.toggleAttribute("data-map-expanded", expanded);
+    document.documentElement.classList.toggle("category-map-expanded", expanded);
+    expandMindMap.textContent = expanded ? "退出全屏" : "全屏";
+    expandMindMap.setAttribute("aria-pressed", String(expanded));
+    fitMindMap.hidden = !expanded;
+    if (!expanded && mapFitted) setMapFit(false);
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "thoughts-map-expanded", expanded }, location.origin);
+    }
+  }
+
+  expandMindMap.addEventListener("click", () => setMapExpanded(!mapExpanded));
+  fitMindMap.addEventListener("click", () => setMapFit(!mapFitted));
+  window.addEventListener("resize", () => { if (mapFitted) fitOutlineMindMap(mindMap, true); });
+  document.addEventListener("keydown", event => {
+    if (mapExpanded && event.key === "Escape" && !document.querySelector("dialog[open]")) {
+      event.preventDefault();
+      setMapExpanded(false);
+      expandMindMap.focus();
+    }
+  });
 
   function setCategoryView(view) {
     if (view === categoryView) return;
@@ -1478,7 +1532,7 @@
     importStatus.removeAttribute("data-error");
     importStatus.textContent = "正在读取文档…";
     try {
-      const parsed = await readDocumentOutline(file, makeRow, names.length);
+      const parsed = await readDocumentOutline(file, makeRow, outlineMaxDepth);
       const title = await commitNotebook(async () => {
         const imported = updateCategoryReferences(parsed, currentTitleResolver());
         const target = notebook.pages.find(item => item.id === page.id);

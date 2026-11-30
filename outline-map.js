@@ -6,6 +6,8 @@ function renderOutlineMindMap(viewport, page, reveal, centerRoot) {
   const { scrollLeft, scrollTop } = viewport;
   const stage = document.createElement("div");
   stage.className = "mind-map-stage";
+  const geometry = document.createElement("div");
+  geometry.className = "mind-map-geometry";
   const tree = document.createElement("div");
   tree.className = "mind-map-branch";
   const root = document.createElement("div");
@@ -45,7 +47,8 @@ function renderOutlineMindMap(viewport, page, reveal, centerRoot) {
 
   addBranches(tree, page.rows, []);
   stage.append(tree);
-  viewport.replaceChildren(stage);
+  geometry.append(stage);
+  viewport.replaceChildren(geometry);
   if (!tree.querySelector("ul")) {
     const empty = document.createElement("p");
     empty.className = "mind-map-empty";
@@ -57,4 +60,28 @@ function renderOutlineMindMap(viewport, page, reveal, centerRoot) {
     const fitsAtTop = offset + root.offsetHeight <= viewport.clientHeight;
     viewport.scrollTo(0, fitsAtTop ? 0 : Math.max(0, offset - (viewport.clientHeight - root.offsetHeight) / 2));
   } else viewport.scrollTo(scrollLeft, scrollTop);
+}
+
+function fitOutlineMindMap(viewport, active) {
+  const geometry = viewport.querySelector(".mind-map-geometry");
+  const stage = geometry?.firstElementChild;
+  if (!stage) return;
+  geometry.classList.remove("is-fitted");
+  geometry.style.removeProperty("width");
+  geometry.style.removeProperty("height");
+  stage.style.removeProperty("width");
+  stage.style.removeProperty("transform");
+  if (!active) return;
+
+  const width = stage.offsetWidth;
+  const height = stage.offsetHeight;
+  if (!width || !height) return;
+  const scale = Math.min(1, (viewport.clientWidth - 2) / width, (viewport.clientHeight - 2) / height);
+  if (scale <= 0 || scale >= 1) return;
+  stage.style.width = `${width}px`;
+  stage.style.transform = `scale(${scale})`;
+  geometry.style.width = `${Math.floor(width * scale)}px`;
+  geometry.style.height = `${Math.floor(height * scale)}px`;
+  geometry.classList.add("is-fitted");
+  viewport.scrollTo(0, 0);
 }

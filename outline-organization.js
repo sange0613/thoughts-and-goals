@@ -135,7 +135,7 @@ function readOutlineBackup(text) {
     throw new Error("备份中的类目或模板格式有误。");
   }
   const pages = backup.pages.map(({ title, rows }) => ({ title, rows })).concat(backup.tableTemplates, backup.removedPages);
-  parseCloudNotebook(JSON.stringify({ version: 6, pages }));
+  parseCloudNotebook(JSON.stringify({ version: 7, pages }));
   const activeId = backup.pages.some(page => page.id === backup.activeId) ? backup.activeId : backup.pages[0]?.id ?? null;
   return { activeId, pages: backup.pages, removedPages: backup.removedPages, tableTemplates: backup.tableTemplates };
 }
