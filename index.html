@@ -224,6 +224,7 @@
   main[data-map-expanded] :is(#mind-map-hint, #outline-backlinks, #category-view-toggle, #open-outline-search) { display: none; }
   .mind-map-viewport { flex: 1; min-height: 160px; overflow: auto; overscroll-behavior: contain; touch-action: none; cursor: grab; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
   .mind-map-viewport[data-panning] { cursor: grabbing; user-select: none; }
+  .mind-map-viewport[data-panning] :is(.mind-map-label, .mind-map-editor) { cursor: grabbing; }
   .mind-map-viewport[data-map-position] { overflow: clip; }
   .mind-map-viewport[data-map-position] .mind-map-stage { transform: var(--map-transform); transform-origin: top left; }
   main[data-map-expanded] .mind-map-viewport { min-height: 0; }
@@ -379,7 +380,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint"><span class="hint-action">输入 / 选择类目</span>，<span class="hint-action">输入 /表格 插入表格</span>。<span class="hint-action">＋添加下一级</span>，<span class="hint-action">回车新增同级</span>。</p>
-    <p class="hint" id="mind-map-hint" hidden>拖动空白处移动导图。单击选中，双击编辑，Tab 新增子节点，Del 删除。</p>
+    <p class="hint" id="mind-map-hint" hidden>按住鼠标中键拖动画布。单击选中，双击编辑，Tab 新增子节点，Del 删除。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -446,7 +447,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=6"></script>
+<script src="outline-map.js?v=7"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=4"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -1476,6 +1477,10 @@
   syncSettings.addEventListener("toggle", () => {
     if (syncSettings.open) categorySettings.open = false;
   });
+
+  document.addEventListener("click", event => {
+    if (syncSettings.open && !syncSettings.contains(event.target)) syncSettings.open = false;
+  }, true);
 
   function closeRenameForm() {
     renameForm.hidden = true;

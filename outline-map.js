@@ -303,15 +303,27 @@ function setupMindMapNavigation(viewport, controls, leaveFit) {
   viewport.addEventListener("pointerdown", event => {
     if (lastDraggedPointer === event.pointerId) lastDraggedPointer = undefined;
     const background = !event.target.closest(".mind-map-node");
-    if (event.button !== 0 || (!background && event.pointerType !== "touch") ||
-        event.target.closest(".mind-map-editor") || pointers.size >= 2) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, background });
-    if (background) viewport.setPointerCapture(event.pointerId);
+    const middle = event.pointerType === "mouse" && event.button === 1;
+    if (!middle && (event.button !== 0 || (!background && event.pointerType !== "touch") ||
+        event.target.closest(".mind-map-editor"))) return;
+    if (pointers.size >= 2) return;
+    const canPan = middle || background;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, canPan, middle });
+    if (canPan) viewport.setPointerCapture(event.pointerId);
+    if (middle) {
+      event.preventDefault();
+      viewport.setAttribute("data-panning", "");
+    }
   });
 
   viewport.addEventListener("pointermove", event => {
     const previous = pointers.get(event.pointerId);
     if (!previous) return;
+    if (previous.middle && !(event.buttons & 4)) {
+      endGesture(event);
+      if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+      return;
+    }
     const dx = event.clientX - previous.x;
     const dy = event.clientY - previous.y;
     const other = Array.from(pointers).find(([id]) => id !== event.pointerId)?.[1];
@@ -323,7 +335,7 @@ function setupMindMapNavigation(viewport, controls, leaveFit) {
       zoom(distance > 4 ? nextDistance / distance : 1, from, { x: from.x + dx / 2, y: from.y + dy / 2 });
       for (const id of pointers.keys()) dragged.add(id);
     } else {
-      if (!dragged.has(event.pointerId) && (!previous.background || Math.hypot(dx, dy) < 5)) return;
+      if (!dragged.has(event.pointerId) && (!previous.canPan || Math.hypot(dx, dy) < 5)) return;
       const current = readPosition();
       move({ x: current.x + dx, y: current.y + dy, scale: current.scale });
       dragged.add(event.pointerId);
@@ -341,6 +353,9 @@ function setupMindMapNavigation(viewport, controls, leaveFit) {
   viewport.addEventListener("click", event => {
     if (event.detail && event.pointerId === lastDraggedPointer) event.stopImmediatePropagation();
   }, true);
+  viewport.addEventListener("auxclick", event => {
+    if (event.button === 1) event.preventDefault();
+  });
 
   return {
     reset() {
