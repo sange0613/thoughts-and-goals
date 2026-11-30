@@ -198,13 +198,18 @@
   main[data-category-view="map"] { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: none; padding-inline: clamp(8px, 2vw, 30px); padding-bottom: 12px; }
   main[data-category-view="map"] > header { flex: none; }
   .map-view-action { min-height: 34px; color: var(--muted); white-space: nowrap; font-size: .75rem; }
+  .map-zoom-controls:not([hidden]) { display: inline-flex; gap: 2px; }
+  .map-zoom-controls button { min-width: 32px; font-size: 1rem; }
   html.category-map-expanded { overflow: hidden; }
   html.category-map-expanded .sidebar { visibility: hidden; }
   main[data-category-view="map"][data-map-expanded] { position: fixed; inset: 0; z-index: 4; padding-block: 12px; background: var(--canvas); }
   main[data-map-expanded] header { margin-bottom: 8px; }
   main[data-map-expanded] h1 { align-self: center; margin-bottom: 0; font-size: clamp(1.12rem, 3vw, 1.6rem); }
   main[data-map-expanded] :is(#mind-map-hint, #outline-backlinks, #category-view-toggle, #open-outline-search) { display: none; }
-  .mind-map-viewport { flex: 1; min-height: 160px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  .mind-map-viewport { flex: 1; min-height: 160px; overflow: auto; overscroll-behavior: contain; touch-action: none; cursor: grab; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
+  .mind-map-viewport[data-panning] { cursor: grabbing; user-select: none; }
+  .mind-map-viewport[data-map-position] { overflow: clip; }
+  .mind-map-viewport[data-map-position] .mind-map-stage { transform: var(--map-transform); transform-origin: top left; }
   main[data-map-expanded] .mind-map-viewport { min-height: 0; }
   .mind-map-geometry.is-fitted { position: relative; margin: 0 auto; overflow: hidden; }
   .mind-map-geometry.is-fitted .mind-map-stage { position: absolute; top: 0; left: 0; min-width: 0; transform-origin: top left; }
@@ -225,7 +230,7 @@
   .mind-map-label { min-width: 0; border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .mind-map-label span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mind-map-node[data-editing] { width: clamp(160px, 32vw, 340px); }
-  .mind-map-editor { width: 100%; min-width: 0; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 9px; background: var(--canvas); color: var(--text); font: inherit; line-height: 1.5; overflow-wrap: anywhere; }
+  .mind-map-editor { width: 100%; min-width: 0; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 9px; background: var(--canvas); color: var(--text); font: inherit; line-height: 1.5; overflow-wrap: anywhere; cursor: text; }
   .mind-map-editor:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
   .mind-map-root { border-color: var(--input-border); background: var(--selected); color: var(--selected-text); font-weight: 700; }
   .mind-map-node[data-depth="1"] { font-weight: 650; }
@@ -345,6 +350,10 @@
           <button type="button" class="utility-button" data-view-choice="outline" aria-pressed="true">提纲</button>
           <button type="button" class="utility-button" data-view-choice="map" aria-pressed="false">思维导图</button>
         </div>
+        <div id="mind-map-zoom" class="map-zoom-controls" role="group" aria-label="导图缩放" hidden>
+          <button type="button" class="utility-button map-view-action" aria-label="缩小导图" title="缩小">−</button>
+          <button type="button" class="utility-button map-view-action" aria-label="放大导图" title="放大">+</button>
+        </div>
         <button type="button" class="utility-button map-view-action" id="fit-mind-map" aria-pressed="false" hidden>适合屏幕</button>
         <button type="button" class="utility-button map-view-action" id="expand-mind-map" aria-pressed="false" hidden>全屏</button>
         <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
@@ -353,7 +362,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
-    <p class="hint" id="mind-map-hint" hidden>单击选中，双击编辑。Tab 新增子节点，Del 删除。</p>
+    <p class="hint" id="mind-map-hint" hidden>拖动空白处移动导图。单击选中，双击编辑，Tab 新增子节点，Del 删除。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -420,7 +429,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=5"></script>
+<script src="outline-map.js?v=6"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -950,6 +959,7 @@
   const editingHint = document.querySelector("#editing-hint");
   const mindMapHint = document.querySelector("#mind-map-hint");
   const mindMap = document.querySelector("#mind-map");
+  const mindMapZoom = document.querySelector("#mind-map-zoom");
   const categoryViews = document.querySelector("#category-view-toggle");
   const fitMindMap = document.querySelector("#fit-mind-map");
   const expandMindMap = document.querySelector("#expand-mind-map");
@@ -959,6 +969,9 @@
   let mappedPageId;
   let mapExpanded = false;
   let mapFitted = false;
+  const mapNavigation = setupMindMapNavigation(mindMap, mindMapZoom, () => {
+    if (mapFitted) setMapFit(false);
+  });
   const emptyNotebook = document.querySelector("#empty-notebook");
   const addCategory = document.querySelector("#add-category");
   const pageForm = document.querySelector("#page-form");
@@ -1046,7 +1059,7 @@
     mindMap.hidden = mindMapHint.hidden = !showingMap;
     editingHint.hidden = addTheme.hidden = !page || showingMap;
     categoryViews.hidden = !page;
-    expandMindMap.hidden = !showingMap;
+    expandMindMap.hidden = fitMindMap.hidden = mindMapZoom.hidden = !showingMap;
     categoryMain.dataset.categoryView = showingMap ? "map" : "outline";
     for (const button of categoryViews.querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.viewChoice === categoryView));
@@ -1054,12 +1067,17 @@
     if (!page) {
       outline.replaceChildren();
       mindMap.replaceChildren();
+      mapNavigation.reset();
       mappedPageId = undefined;
     } else if (showingMap) {
+      if (mappedPageId !== page.id) mapNavigation.reset();
       renderOutlineMindMap(mindMap, page, {
         editingRow,
         selectedRow,
-        unfold: () => { if (mapFitted) setMapFit(false); },
+        unfold: node => {
+          if (mapFitted) setMapFit(false);
+          mapNavigation.prepareToEdit(node);
+        },
         update: (row, text) => { if (page === currentPage()) void saveMapRow(row, text); },
         commit: async (row, value) => {
           const text = row.table ? value : categoryReferenceText(value, currentTitleResolver());
@@ -1144,6 +1162,7 @@
   }
 
   function setMapFit(enabled) {
+    mapNavigation.reset();
     mapFitted = enabled;
     fitOutlineMindMap(mindMap, enabled);
     fitMindMap.textContent = enabled ? "原始大小" : "适合屏幕";
@@ -1157,7 +1176,6 @@
     document.documentElement.classList.toggle("category-map-expanded", expanded);
     expandMindMap.textContent = expanded ? "退出全屏" : "全屏";
     expandMindMap.setAttribute("aria-pressed", String(expanded));
-    fitMindMap.hidden = !expanded;
     if (!expanded && mapFitted) setMapFit(false);
     if (window.parent !== window) {
       window.parent.postMessage({ type: "thoughts-map-expanded", expanded }, location.origin);

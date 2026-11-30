@@ -52,7 +52,7 @@ function editableMindMapNode({ text, placeholder, label, multiline, limit, unfol
   function startEditing() {
     if (finishEditing) return;
     select();
-    unfold();
+    unfold(node);
     node.querySelector(".mind-map-edit-error")?.remove();
     const editor = document.createElement(multiline ? "textarea" : "input");
     editor.className = "mind-map-editor";
@@ -230,4 +230,137 @@ function fitOutlineMindMap(viewport, active) {
   geometry.style.height = `${Math.floor(height * scale)}px`;
   geometry.classList.add("is-fitted");
   viewport.scrollTo(0, 0);
+}
+
+function setupMindMapNavigation(viewport, controls, leaveFit) {
+  const [zoomOut, zoomIn] = controls.querySelectorAll("button");
+  const pointers = new Map();
+  const dragged = new Set();
+  let lastDraggedPointer;
+  let position;
+
+  function origin() {
+    const bounds = viewport.getBoundingClientRect();
+    return { x: bounds.left + viewport.clientLeft, y: bounds.top + viewport.clientTop };
+  }
+
+  function readPosition() {
+    if (position) return position;
+    const stage = viewport.querySelector(".mind-map-stage");
+    const bounds = stage.getBoundingClientRect();
+    const start = origin();
+    return { x: bounds.left - start.x, y: bounds.top - start.y, scale: bounds.width / stage.offsetWidth };
+  }
+
+  function move(next) {
+    if (!position) {
+      leaveFit();
+      viewport.scrollTo(0, 0);
+      viewport.setAttribute("data-map-position", "");
+    }
+    position = next;
+    const { x, y, scale } = next;
+    viewport.style.setProperty("--map-transform", `translate(${x}px, ${y}px) scale(${scale})`);
+  }
+
+  function zoom(factor, from, to = from) {
+    const current = readPosition();
+    const scale = Math.max(Math.min(0.15, current.scale), Math.min(3, current.scale * factor));
+    const ratio = scale / current.scale;
+    move({ x: to.x + (current.x - from.x) * ratio, y: to.y + (current.y - from.y) * ratio, scale });
+  }
+
+  function center() {
+    return { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
+  }
+
+  zoomOut.addEventListener("click", () => zoom(1 / 1.25, center()));
+  zoomIn.addEventListener("click", () => zoom(1.25, center()));
+  viewport.addEventListener("keydown", event => {
+    if (event.target !== viewport || event.ctrlKey || event.metaKey || event.altKey) return;
+    const direction = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }[event.key];
+    if (!Array.isArray(direction)) return;
+    event.preventDefault();
+    const current = readPosition();
+    move({ x: current.x + direction[0] * 48, y: current.y + direction[1] * 48, scale: current.scale });
+  });
+  viewport.addEventListener("wheel", event => {
+    if (event.target.closest(".mind-map-editor")) return;
+    const speed = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const start = origin();
+      const delta = Math.max(-100, Math.min(100, event.deltaY * speed));
+      zoom(Math.exp(-delta / 160), { x: event.clientX - start.x, y: event.clientY - start.y });
+    } else if (position) {
+      event.preventDefault();
+      const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
+      const dy = event.shiftKey && !event.deltaX ? 0 : event.deltaY;
+      move({ x: position.x - dx * speed, y: position.y - dy * speed, scale: position.scale });
+    }
+  }, { passive: false });
+
+  viewport.addEventListener("pointerdown", event => {
+    if (lastDraggedPointer === event.pointerId) lastDraggedPointer = undefined;
+    const background = !event.target.closest(".mind-map-node");
+    if (event.button !== 0 || (!background && event.pointerType !== "touch") ||
+        event.target.closest(".mind-map-editor") || pointers.size >= 2) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, background });
+    if (background) viewport.setPointerCapture(event.pointerId);
+  });
+
+  viewport.addEventListener("pointermove", event => {
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    const dx = event.clientX - previous.x;
+    const dy = event.clientY - previous.y;
+    const other = Array.from(pointers).find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {
+      const start = origin();
+      const from = { x: (previous.x + other.x) / 2 - start.x, y: (previous.y + other.y) / 2 - start.y };
+      const distance = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const nextDistance = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+      zoom(distance > 4 ? nextDistance / distance : 1, from, { x: from.x + dx / 2, y: from.y + dy / 2 });
+      for (const id of pointers.keys()) dragged.add(id);
+    } else {
+      if (!dragged.has(event.pointerId) && (!previous.background || Math.hypot(dx, dy) < 5)) return;
+      const current = readPosition();
+      move({ x: current.x + dx, y: current.y + dy, scale: current.scale });
+      dragged.add(event.pointerId);
+    }
+    pointers.set(event.pointerId, { ...previous, x: event.clientX, y: event.clientY });
+    viewport.setAttribute("data-panning", "");
+  });
+
+  function endGesture(event) {
+    pointers.delete(event.pointerId);
+    if (dragged.delete(event.pointerId)) lastDraggedPointer = event.pointerId;
+    if (!pointers.size) viewport.removeAttribute("data-panning");
+  }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) viewport.addEventListener(type, endGesture);
+  viewport.addEventListener("click", event => {
+    if (event.detail && event.pointerId === lastDraggedPointer) event.stopImmediatePropagation();
+  }, true);
+
+  return {
+    reset() {
+      if (!position) return;
+      position = undefined;
+      viewport.removeAttribute("data-map-position");
+      viewport.style.removeProperty("--map-transform");
+      viewport.scrollTo(0, 0);
+    },
+    prepareToEdit(node) {
+      if (!position) return;
+      const bounds = node.getBoundingClientRect();
+      const start = origin();
+      const point = { x: bounds.left - start.x, y: bounds.top - start.y };
+      const outside = point.x < 0 || point.y < 0 ||
+        point.x > viewport.clientWidth - 72 || point.y > viewport.clientHeight - 36;
+      if (position.scale < 1 || outside) {
+        const target = outside ? { x: 18, y: 18 } : point;
+        zoom(Math.max(1, 1 / position.scale), point, target);
+      }
+    }
+  };
 }
