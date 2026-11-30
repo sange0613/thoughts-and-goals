@@ -9,6 +9,7 @@ function isOutlineTableTemplate(page) {
 
 function validOutlineTable(table) {
   return typeof table?.title === "string" && table.title.length <= 60 &&
+    (table.header === undefined || typeof table.header === "boolean") &&
     Array.isArray(table.widths) && table.widths.length > 0 && table.widths.length <= outlineTableLimits.columns &&
     table.widths.every(width => Object.hasOwn(outlineTableWidths, width)) &&
     Array.isArray(table.cells) && table.cells.length > 0 && table.cells.length <= outlineTableLimits.rows &&
@@ -18,6 +19,7 @@ function validOutlineTable(table) {
 function resizeOutlineTable(table, rows, columns, width) {
   return {
     title: table?.title ?? "",
+    ...(table?.header ? { header: true } : {}),
     widths: Array.from({ length: columns }, (_, index) => width || table?.widths[index] || "medium"),
     cells: Array.from({ length: rows }, (_, index) => Array.from({ length: columns }, (_, column) => table?.cells[index]?.[column] ?? ""))
   };
@@ -41,12 +43,14 @@ function insertOutlineTableLine(table, dimension, index) {
 function createOutlineTableBlock(table, { save, edit, template, remove }) {
   const block = document.createElement("div");
   block.className = "table-block";
-  block.innerHTML = '<div class="table-tools"><input type="text" class="table-title" aria-label="表格标题" maxlength="60" placeholder="表格标题"><button type="button" class="utility-button table-edit">调整表格</button><button type="button" class="utility-button table-template">存为模板</button><button type="button" class="utility-button table-remove" aria-label="删除表格" title="删除表格">×</button></div><div class="table-scroll" tabindex="0" role="region" aria-label="表格区域"><table class="outline-grid"><colgroup></colgroup><thead><tr></tr></thead><tbody></tbody></table></div>';
+  block.innerHTML = '<div class="table-tools"><input type="text" class="table-title" aria-label="表格标题" maxlength="60" placeholder="表格标题"><button type="button" class="utility-button move-outline-block" draggable="true" aria-label="移动表格" title="移动表格">⋮⋮</button><button type="button" class="utility-button table-edit">调整表格</button><button type="button" class="utility-button table-template">存为模板</button><button type="button" class="utility-button table-remove" aria-label="删除表格" title="删除表格">×</button></div><div class="table-scroll" tabindex="0" role="region" aria-label="表格区域"><table class="outline-grid"><colgroup></colgroup><thead><tr></tr></thead><tbody></tbody></table></div>';
+  block.classList.toggle("has-table-header", Boolean(table.header));
   const title = block.querySelector(".table-title");
   const grid = block.querySelector("table");
   const colgroup = grid.querySelector("colgroup");
   const heading = grid.querySelector("thead tr");
   const body = grid.querySelector("tbody");
+  const dataRows = [];
   title.value = table.title;
   grid.setAttribute("aria-label", table.title || "表格");
   title.addEventListener("input", () => {
@@ -87,14 +91,20 @@ function createOutlineTableBlock(table, { save, edit, template, remove }) {
   fitColumns();
 
   function appendRow(row, index) {
-    const line = body.insertRow();
+    const isHeader = Boolean(table.header && index === 0);
+    const line = (isHeader ? heading.parentElement : body).insertRow();
+    line.className = "table-data-row";
+    dataRows.push(line);
     row.forEach((value, column) => {
-      const cell = line.insertCell();
+      const cell = document.createElement(isHeader ? "th" : "td");
+      if (isHeader) cell.scope = "col";
+      line.append(cell);
       const editor = document.createElement("input");
       editor.type = "text";
       editor.className = "table-cell";
       editor.value = value;
-      editor.setAttribute("aria-label", `第 ${index + 1} 行第 ${column + 1} 列`);
+      editor.setAttribute("aria-label", isHeader ? `第 ${column + 1} 列标题` : `第 ${index + 1} 行第 ${column + 1} 列`);
+      if (isHeader) editor.placeholder = `列名 ${column + 1}`;
       editor.addEventListener("input", () => {
         row[column] = editor.value;
         save();
@@ -114,12 +124,12 @@ function createOutlineTableBlock(table, { save, edit, template, remove }) {
           insertOutlineTableLine(table, "row", table.cells.length);
           appendRow(table.cells.at(-1), table.cells.length - 1);
           const nextColumn = event.key === "Tab" ? 0 : column;
-          body.rows[index + 1].cells[nextColumn].firstElementChild.focus();
+          dataRows[index + 1].cells[nextColumn].firstElementChild.focus();
           save();
         } else if (event.key === "Enter") {
           event.preventDefault();
           const nextRow = index + (event.shiftKey ? -1 : 1);
-          body.rows[nextRow]?.cells[column].firstElementChild.focus();
+          dataRows[nextRow]?.cells[column].firstElementChild.focus();
         }
       });
       cell.append(editor);
@@ -139,6 +149,7 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
   const rows = document.querySelector("#table-row-count");
   const columns = document.querySelector("#table-column-count");
   const widths = document.querySelector("#table-width");
+  const header = document.querySelector("#table-header");
   const message = document.querySelector("#table-dialog-status");
   const insertion = document.querySelector("#table-insertion");
   const dimension = document.querySelector("#table-insert-dimension");
@@ -166,13 +177,18 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
     rows.value = table?.cells.length ?? 3;
     columns.value = table?.widths.length ?? 3;
     widths.value = table ? "" : "medium";
+    header.checked = Boolean(table?.header);
   }
 
   function showInsertionPositions() {
     const addingRow = dimension.value === "row";
     const length = addingRow ? source.cells.length : source.widths.length;
     const limit = addingRow ? outlineTableLimits.rows : outlineTableLimits.columns;
-    position.replaceChildren(...Array.from({ length: length }, (_, index) => new Option(`第 ${index + 1} ${addingRow ? "行" : "列"}前`, index)),
+    const first = addingRow && header.checked ? 1 : 0;
+    position.replaceChildren(...Array.from({ length: length - first }, (_, index) => {
+      const offset = index + first;
+      return new Option(`第 ${offset + 1} ${addingRow ? "行" : "列"}前`, offset);
+    }),
       new Option("末尾", length));
     position.value = String(length);
     position.disabled = insert.disabled = length >= limit;
@@ -214,11 +230,17 @@ function createOutlineTableDialog({ templates, saveTemplate }) {
     const rowCount = rows.valueAsNumber;
     const columnCount = columns.valueAsNumber;
     if (tableResizeRemovesContent(source, rowCount, columnCount) && !window.confirm("缩小表格会移除超出范围的内容。继续调整？")) return;
-    void submit(structure, () => accept(resizeOutlineTable(source, rowCount, columnCount, widths.value)));
+    const resized = resizeOutlineTable(source, rowCount, columnCount, widths.value);
+    if (header.checked) resized.header = true;
+    else delete resized.header;
+    void submit(structure, () => accept(resized));
   });
   dimension.addEventListener("change", showInsertionPositions);
+  header.addEventListener("change", () => { if (!insertion.hidden) showInsertionPositions(); });
   insert.addEventListener("click", () => {
     const table = insertOutlineTableLine(structuredClone(source), dimension.value, Number(position.value));
+    if (header.checked) table.header = true;
+    else delete table.header;
     void submit(structure, () => accept(table));
   });
   templateName.addEventListener("input", () => templateName.setCustomValidity(""));

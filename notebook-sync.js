@@ -60,6 +60,9 @@ function blankNotebookRows(rows) {
 function containsOutlineTable(rows) {
   return rows.some(row => row.table || containsOutlineTable(row.children));
 }
+function containsTableHeader(rows) {
+  return rows.some(row => row.table?.header || containsTableHeader(row.children));
+}
 async function mergeNotebookPages(base, local, remote) {
   const localByTitle = new Map(local.map(page => [page.title, page]));
   const remoteByTitle = new Map(remote.map(page => [page.title, page]));
@@ -140,12 +143,13 @@ function parseCloudNotebook(text) {
   function validRows(rows, depth = 1) {
     return Array.isArray(rows) && rows.every(row => depth <= 3 && typeof row?.text === "string" &&
       typeof row.done === "boolean" && validRows(row.children, depth + 1) &&
-      (row.table === undefined || (data.version === 5 && !row.children.length && validOutlineTable(row.table))));
+      (row.table === undefined || (data.version >= 5 && !row.children.length && validOutlineTable(row.table) &&
+        (!row.table.header || data.version >= 6))));
   }
-  if (![1, 2, 3, 5].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
+  if (![1, 2, 3, 5, 6].includes(data?.version) || !Array.isArray(data.pages) || !data.pages.every(page => {
     if (typeof page?.title !== "string" || !page.title || page.title.length > 60 || titles.has(page.title) || !validRows(page.rows)) return false;
     if (page.deleted !== undefined && (page.deleted !== true || page.rows.length)) return false;
-    if (isOutlineTableTemplate(page) && (data.version !== 5 || page.deleted || page.renamedTo || page.rows.length !== 1 ||
+    if (isOutlineTableTemplate(page) && (data.version < 5 || page.deleted || page.renamedTo || page.rows.length !== 1 ||
       !page.rows[0].table || !page.rows[0].text || page.rows[0].text.length > 60)) return false;
     if (page.renamedTo !== undefined && (data.version < 3 || !page.deleted || typeof page.renamedTo !== "string" ||
       !page.renamedTo || page.renamedTo.length > 60 || page.renamedTo === page.title ||
@@ -191,7 +195,8 @@ async function openNotebookCloud(code, modules) {
       let version = remote.version;
       if (merged.pages.some(page => page.deleted)) version = Math.max(version, 2);
       if (merged.pages.some(page => page.renamedTo)) version = Math.max(version, 3);
-      if (merged.pages.some(page => containsOutlineTable(page.rows))) version = 5;
+      if (merged.pages.some(page => containsOutlineTable(page.rows))) version = Math.max(version, 5);
+      if (merged.pages.some(page => containsTableHeader(page.rows))) version = 6;
       const plaintext = syncEncoder.encode(JSON.stringify({ version, pages: merged.pages }));
       if (plaintext.length > 1_000_000) throw new Error("提纲已超过云同步容量，内容仍保存在本机。");
       const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -299,6 +304,28 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
     }
   }
 
+  async function restoreLocally(restore) {
+    if (changing) return false;
+    changing = true;
+    clearTimeout(timer);
+    const previous = settings;
+    try {
+      await saveSettings(null);
+      settings = null;
+      exchange = undefined;
+      if (await restore()) {
+        status("备份已恢复 · 仅保存在此浏览器");
+        return true;
+      }
+    } catch { /* Recover the previous connection when restoration fails. */ }
+    finally {
+      changing = false;
+      showControls();
+    }
+    if (previous) await configure(previous);
+    return false;
+  }
+
   form.addEventListener("submit", event => {
     event.preventDefault();
     const code = normalizeNotebookSyncCode(codeInput.value);
@@ -327,5 +354,5 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
       schedule(0);
     }
   }).catch(() => {});
-  return { changed: schedule };
+  return { changed: schedule, restoreLocally };
 }

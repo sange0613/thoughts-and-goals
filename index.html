@@ -186,6 +186,18 @@
   .search-result span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .search-result small { color: var(--muted); overflow-wrap: anywhere; }
   .search-result:hover, .search-result[data-highlight] { background: var(--selected); }
+  .outline-backlinks { margin-top: 5px; color: var(--muted); font-size: .8125rem; }
+  .outline-backlinks summary { width: fit-content; cursor: pointer; padding-block: 3px; }
+  .outline-backlinks-list { max-height: 200px; overflow: auto; }
+  .actions .move-outline-block, .table-tools .move-outline-block { cursor: grab; }
+  li[data-drop-position="before"] { box-shadow: 0 -2px var(--link); }
+  li[data-drop-position="after"] { box-shadow: 0 2px var(--link); }
+  .has-table-header .table-scroll { max-height: min(420px, 65vh); overflow: auto; scroll-padding-top: 62px; }
+  .has-table-header thead { position: sticky; top: 0; z-index: 1; }
+  .outline-grid .table-data-row th { padding: 0; }
+  .outline-grid .table-data-row th .table-cell { background: var(--sidebar); font-weight: 650; }
+  .table-dialog .table-header-option { display: flex; align-items: center; gap: 7px; }
+  .table-dialog .table-header-option input { width: auto; }
   .outline-undo:not([hidden]) { position: fixed; z-index: 3; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; }
   .outline-undo button { color: var(--link); }
   .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
@@ -260,6 +272,9 @@
               <button class="utility-button" type="submit">保存</button>
               <button class="utility-button" id="cancel-rename" type="button">取消</button>
             </form>
+            <button class="utility-button" id="export-outline-backup" type="button">导出整本备份</button>
+            <button class="utility-button" id="restore-outline-backup" type="button">恢复整本备份</button>
+            <input type="file" id="outline-backup-file" accept=".json,application/json" hidden>
           </div>
         </details>
         <button class="utility-button utility-trigger appearance-toggle" id="appearance" type="button" aria-label="深色模式" aria-pressed="false" title="切换为深色">
@@ -283,6 +298,10 @@
       </button>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
+    <details id="outline-backlinks" class="outline-backlinks" hidden>
+      <summary>被引用</summary>
+      <div class="outline-backlinks-list"></div>
+    </details>
     <p class="hint" id="empty-notebook" hidden>点击左侧的「新增类目」创建页面。</p>
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
@@ -298,6 +317,18 @@
   <div id="outline-search-results" class="search-results" role="listbox" aria-label="搜索结果"></div>
 </dialog>
 <div id="outline-undo" class="outline-undo" hidden><span role="status"></span><button type="button" class="utility-button">撤销</button></div>
+<dialog id="outline-move" class="table-dialog" aria-labelledby="outline-move-title">
+  <h2 id="outline-move-title">移动到</h2>
+  <form>
+    <label>类目<select id="outline-move-category"></select></label>
+    <label>位置<select id="outline-move-position"></select></label>
+    <p class="utility-status" data-error role="status"></p>
+    <div class="table-dialog-actions">
+      <button type="button" class="utility-button move-cancel">取消</button>
+      <button type="submit" class="utility-button">移动</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title">
   <h2 id="table-dialog-title">插入表格</h2>
   <form id="table-structure-form">
@@ -307,6 +338,7 @@
       <label>列数<input id="table-column-count" type="number" min="1" step="1" required></label>
     </div>
     <label>列宽<select id="table-width"><option value="">保留列宽</option></select></label>
+    <label class="table-header-option"><input type="checkbox" id="table-header">首行设为表头</label>
     <fieldset class="table-insertion" id="table-insertion" hidden>
       <legend>在指定位置插入</legend>
       <div class="table-insertion-controls">
@@ -330,9 +362,10 @@
   <p id="table-dialog-status" role="status"></p>
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
-<script src="outline-tables.js?v=2"></script>
+<script src="outline-organization.js?v=1"></script>
+<script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
-<script src="notebook-sync.js?v=5"></script>
+<script src="notebook-sync.js?v=6"></script>
 <script>
   const names = ["主题", "内容", "详细内容"];
   const legacyStorageKey = "thoughts-goals-outline-v1";
@@ -344,6 +377,7 @@
   const collapseStorageKey = "thoughts-goals-collapsed-v1";
   const outlineBranches = new WeakMap();
   const outlineRows = new WeakMap();
+  const outlineLocations = new WeakMap();
   let collapsedBranches = new Set();
 
   function makeRow(text = "", children = []) {
@@ -494,6 +528,7 @@
     const item = document.createElement("li");
     item.className = "level-" + depth;
     outlineRows.set(item, row);
+    outlineLocations.set(item, { item, row, siblings, list });
     if (row.table) {
       item.append(createOutlineTableBlock(row.table, {
         save,
@@ -506,7 +541,7 @@
       }));
       return item;
     }
-    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><button type="button" class="outline-toggle" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
+    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><button type="button" class="outline-toggle" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="move-outline-block" draggable="true" aria-label="移动条目" title="移动条目">⋮⋮</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
     const line = item.firstElementChild;
     const field = line.querySelector("textarea");
     const mark = line.querySelector(".mark");
@@ -864,6 +899,8 @@
   const fileInput = document.querySelector("#document-file");
   const importStatus = document.querySelector("#import-status");
   const categorySettings = document.querySelector("#category-settings");
+  const backlinks = document.querySelector("#outline-backlinks");
+  const backupFile = document.querySelector("#outline-backup-file");
   const syncSettings = document.querySelector("#sync-settings");
   const deleteCategory = document.querySelector("#delete-category");
   const renameCategory = document.querySelector("#rename-category");
@@ -933,6 +970,35 @@
     fitAll();
   }
 
+  function moveOutlineBlock(source, destination, requestedIndex) {
+    return commitNotebook(async () => {
+      const from = currentPage();
+      const target = notebook.pages.find(page => page.id === destination.id);
+      const { item, row, siblings } = source;
+      const original = siblings.indexOf(row);
+      if (!from || !target || original === -1 || !item.isConnected || !Number.isSafeInteger(requestedIndex)) return false;
+      const inPlace = from.id === target.id;
+      const targetRows = inPlace ? siblings : target.rows;
+      siblings.splice(original, 1);
+      const index = Math.max(0, Math.min(requestedIndex, targetRows.length));
+      targetRows.splice(index, 0, row);
+      if (!(await save({ ...notebook, activeId: target.id }))) {
+        targetRows.splice(index, 1);
+        siblings.splice(original, 0, row);
+        return false;
+      }
+      if (inPlace) renderOutline(from);
+      else {
+        notebook.activeId = target.id;
+        closePageForm();
+        showPage(target);
+      }
+      if (backlinks.open) renderBacklinks();
+      const moved = Array.from(outline.querySelectorAll("li")).find(element => outlineRows.get(element) === row);
+      return moved?.querySelector(".move-outline-block") || addTheme;
+    });
+  }
+
   function revealOutlineSearchResult(result) {
     const page = notebook.pages.find(item => item.id === result.page.id);
     if (!page) return;
@@ -952,15 +1018,38 @@
     item.scrollIntoView({ block: "center" });
     if (result.cell) {
       const [row, column] = result.cell;
-      item.querySelectorAll("tbody tr")[row]?.querySelectorAll(".table-cell")[column]?.focus({ preventScroll: true });
+      item.querySelectorAll(".table-data-row")[row]?.querySelectorAll(".table-cell")[column]?.focus({ preventScroll: true });
       const editor = document.activeElement;
       if (editor.classList.contains("table-cell")) editor.scrollIntoView({ block: "nearest", inline: "nearest" });
     } else if (item.querySelector(".table-title")) item.querySelector(".table-title").focus({ preventScroll: true });
     else focusRow(item);
   }
 
+  function renderBacklinks() {
+    const target = currentPage();
+    if (!target) return;
+    const references = findOutlineBacklinks(notebook.pages, target);
+    const list = backlinks.querySelector(".outline-backlinks-list");
+    backlinks.querySelector("summary").textContent = `被引用 · ${references.length}`;
+    list.replaceChildren();
+    if (!references.length) list.textContent = "暂无引用";
+    for (const result of references) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "search-result";
+      button.textContent = `${result.page.title} · 第 ${result.path.map(index => index + 1).join(".")} 项`;
+      button.addEventListener("click", () => revealOutlineSearchResult(result));
+      list.append(button);
+    }
+  }
+
+  backlinks.addEventListener("toggle", () => { if (backlinks.open) renderBacklinks(); });
+
   function showPage(page) {
     pageTitle.textContent = page?.title ?? "思路与目标";
+    backlinks.open = false;
+    backlinks.hidden = !page;
+    backlinks.querySelector("summary").textContent = "被引用";
     emptyNotebook.hidden = Boolean(page);
     editingHint.hidden = addTheme.hidden = !page;
     deleteCategory.disabled = renameCategory.disabled = !page;
@@ -993,7 +1082,10 @@
     pages.forEach(addPageLink);
     const active = currentPage();
     if (active !== previous || titlesChanged) showPage(active);
-    else if (active) pageList.querySelector(`[data-page-id="${active.id}"]`)?.setAttribute("aria-current", "page");
+    else if (active) {
+      pageList.querySelector(`[data-page-id="${active.id}"]`)?.setAttribute("aria-current", "page");
+      if (backlinks.open) renderBacklinks();
+    }
   }
 
   async function refreshNotebookFromSameBrowser() {
@@ -1240,9 +1332,49 @@
   const tableDialog = createOutlineTableDialog({ templates: () => notebook.tableTemplates, saveTemplate: saveOutlineTableTemplate });
   const offerUndo = createOutlineUndo();
   installOutlineSearch(() => notebook.pages, revealOutlineSearchResult);
+  installOutlineMoves(outline, item => outlineLocations.get(item), currentPage, () => notebook.pages, moveOutlineBlock);
   initializeNotebook();
   window.addEventListener("resize", fitAll);
   addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
+
+  document.querySelector("#export-outline-backup").addEventListener("click", () => {
+    const payload = JSON.stringify(createOutlineBackup(notebook), null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const link = document.createElement("a");
+    const date = new Date();
+    const localDate = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, "0")).join("-");
+    link.href = url;
+    link.download = `思路与目标-备份-${localDate}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  document.querySelector("#restore-outline-backup").addEventListener("click", () => backupFile.click());
+  backupFile.addEventListener("change", async () => {
+    const [file] = backupFile.files;
+    backupFile.value = "";
+    if (!file) return;
+    importStatus.removeAttribute("data-error");
+    try {
+      const backup = readOutlineBackup(await file.text());
+      if (!window.confirm(`恢复「${file.name}」会替换本浏览器的类目、提纲和表格模板，并断开本机云同步。云端副本会保留。继续恢复？`)) return;
+      const restored = await notebookSync.restoreLocally(() => commitNotebook(async () => {
+        if (!(await save(backup, false))) return false;
+        notebook.tableTemplates = backup.tableTemplates;
+        closePageForm();
+        categorySettings.open = false;
+        displayNotebookPages(backup.pages, backup.removedPages, backup.activeId);
+        return true;
+      }));
+      if (!restored) throw new Error("未能保存备份，请重试。");
+      importStatus.textContent = `已恢复 ${backup.pages.length} 个类目及 ${backup.tableTemplates.length} 个表格模板。`;
+    } catch (error) {
+      importStatus.setAttribute("data-error", "");
+      importStatus.textContent = error instanceof SyntaxError ? "备份文件无法读取。" : error.message;
+    }
+  });
 
   importButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
