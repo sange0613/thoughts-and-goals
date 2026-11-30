@@ -219,14 +219,20 @@
   .mind-map-children > li:last-child::before { bottom: 50%; }
   .mind-map-children > li:only-child::before { display: none; }
   .mind-map-children > li::after { top: 50%; left: calc(var(--branch-gap) / -2); width: calc(var(--branch-gap) / 2); border-top: 1px solid var(--input-border); }
-  .mind-map-node { flex: none; max-width: clamp(138px, 30vw, 320px); border: 1px solid var(--panel-border); border-radius: 6px; padding: 7px 10px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
-  button.mind-map-node { cursor: pointer; }
-  button.mind-map-node:hover { border-color: var(--focus); background: var(--selected); }
+  .mind-map-node { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; max-width: clamp(160px, 32vw, 340px); border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: .8125rem; line-height: 1.5; text-align: left; }
+  .mind-map-node:hover, .mind-map-node:focus-within { border-color: var(--focus); }
+  .mind-map-label { min-width: 0; border: 0; border-radius: 5px; padding: 7px 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; }
+  .mind-map-label span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mind-map-add, .mind-map-open { border: 0; border-radius: 5px; padding: 5px 3px; margin: 1px 1px 0 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; opacity: .7; }
+  .mind-map-add:hover, .mind-map-open:hover, .mind-map-add:focus-visible, .mind-map-open:focus-visible { opacity: 1; background: var(--hover); }
+  .mind-map-node[data-editing] { width: clamp(160px, 32vw, 340px); }
+  .mind-map-editor { width: 100%; min-width: 0; min-height: 34px; border: 0; border-radius: 5px; padding: 7px 9px; background: var(--canvas); color: var(--text); font: inherit; line-height: 1.5; overflow-wrap: anywhere; }
+  .mind-map-editor:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
   .mind-map-root { border-color: var(--input-border); background: var(--selected); color: var(--selected-text); font-weight: 700; }
   .mind-map-node[data-depth="1"] { font-weight: 650; }
   .mind-map-node[data-done] span { color: var(--done); text-decoration: line-through; }
-  .mind-map-node span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; }
   .mind-map-node small { display: block; margin-top: 2px; color: var(--muted); }
+  .mind-map-node .mind-map-edit-error { grid-column: 1 / -1; padding: 0 8px 5px; color: var(--danger); }
   .mind-map-empty { max-width: 160px; color: var(--muted); font-size: .8125rem; }
   #outline .outline-map-target > :is(.line, .table-block) { outline: 1px solid var(--focus); outline-offset: 2px; }
   .actions .move-outline-block, .table-tools .move-outline-block { cursor: grab; }
@@ -349,7 +355,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
-    <p class="hint" id="mind-map-hint" hidden>滑动查看导图，点节点回到对应提纲。</p>
+    <p class="hint" id="mind-map-hint" hidden>点节点编辑，按 Tab 新增子节点，↗ 跳到提纲。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -416,7 +422,7 @@
 </dialog>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=2"></script>
+<script src="outline-map.js?v=3"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=3"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -1035,7 +1041,7 @@
     fitAll();
   }
 
-  function renderCategoryView(page) {
+  function renderCategoryView(page, editingRow) {
     const showingMap = Boolean(page && categoryView === "map");
     if (!showingMap && mapExpanded) setMapExpanded(false);
     outline.hidden = showingMap;
@@ -1052,10 +1058,58 @@
       mindMap.replaceChildren();
       mappedPageId = undefined;
     } else if (showingMap) {
-      renderOutlineMindMap(mindMap, page, result => revealOutlineSearchResult(result, true), mappedPageId !== page.id);
+      renderOutlineMindMap(mindMap, page, {
+        editingRow,
+        reveal: result => revealOutlineSearchResult(result, true),
+        unfold: () => { if (mapFitted) setMapFit(false); },
+        update: (row, text) => { if (page === currentPage()) void saveMapRow(row, text); },
+        commit: async (row, value) => {
+          const text = row.table ? value : categoryReferenceText(value, currentTitleResolver());
+          if (page !== currentPage()) return { text };
+          return await saveMapRow(row, text) ? { text } : { error: "未能保存节点，请重试。" };
+        },
+        rename: async value => {
+          const text = value.trim();
+          const error = await renameOutlineCategory(page.id, text);
+          return { text, error };
+        },
+        add: path => addMindMapChild(page.id, path)
+      }, mappedPageId !== page.id);
       if (mapFitted) fitOutlineMindMap(mindMap, true);
       mappedPageId = page.id;
     } else renderOutline(page);
+  }
+
+  function saveMapRow(row, text) {
+    if (row.table) row.table.title = text;
+    else row.text = text;
+    return save();
+  }
+
+  async function addMindMapChild(pageId, path) {
+    if (path.length >= outlineMaxDepth) return false;
+    const result = await commitNotebook(async () => {
+      const page = currentPage();
+      if (page?.id !== pageId || categoryView !== "map") return false;
+      let rows = page.rows;
+      for (const index of path) {
+        const parent = rows[index];
+        if (!parent || parent.table) return false;
+        rows = parent.children;
+      }
+      const child = makeRow();
+      const placeholder = !path.length && rows.length === 1 && isEmptyOutlineRow(rows[0]);
+      const index = placeholder ? 0 : rows.length;
+      const previous = rows.splice(index, Number(placeholder), child);
+      if (!(await save())) {
+        rows.splice(index, 1, ...previous);
+        return false;
+      }
+      return { page, child };
+    });
+    if (!result) return false;
+    if (currentPage() === result.page && categoryView === "map") renderCategoryView(result.page, result.child);
+    return true;
   }
 
   function setMapFit(enabled) {
@@ -1380,18 +1434,13 @@
     renameCategory.focus();
   });
   newCategoryName.addEventListener("input", () => newCategoryName.setCustomValidity(""));
-  renameForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    const id = currentPage()?.id;
-    const title = newCategoryName.value.trim();
-    const renamed = await commitNotebook(async () => {
+  function renameOutlineCategory(id, title) {
+    return commitNotebook(async () => {
       const page = notebook.pages.find(item => item.id === id);
-      if (!page) return false;
-      if (title === page.title) return true;
-      if (!title || title.includes("\u0000") || notebook.pages.some(item => item.title === title)) {
-        newCategoryName.setCustomValidity(title ? "这个类目已存在。" : "请输入类目名称。");
-        return false;
-      }
+      if (!page) return "这个类目已经不存在。";
+      if (title === page.title) return "";
+      if (!title || title.length > 60 || title.includes("\u0000")) return "请输入 1 至 60 字的类目名称。";
+      if (notebook.pages.some(item => item.title === title)) return "这个类目已存在。";
 
       const previousHash = await notebookPageHash(page);
       const removal = { ...categoryRemoval(page.title), renamedTo: title, previousHash };
@@ -1401,15 +1450,23 @@
         if (item.id === id) return { ...item, title, rows };
         return rows === item.rows ? item : { ...item, rows };
       });
-      if (!(await save({ ...notebook, pages, removedPages }))) return false;
+      if (!(await save({ ...notebook, pages, removedPages }))) return "未能保存类目名称，请重试。";
       displayNotebookPages(pages, removedPages);
-      return true;
+      return "";
     });
-    if (renamed) {
+  }
+
+  renameForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const error = await renameOutlineCategory(currentPage()?.id, newCategoryName.value.trim());
+    if (!error) {
       categorySettings.open = false;
       closeRenameForm();
       pageList.querySelector('[aria-current="page"]')?.focus();
-    } else if (newCategoryName.validity.customError) newCategoryName.reportValidity();
+    } else {
+      newCategoryName.setCustomValidity(error);
+      newCategoryName.reportValidity();
+    }
   });
 
   deleteCategory.addEventListener("click", async () => {
