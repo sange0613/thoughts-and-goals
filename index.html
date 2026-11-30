@@ -49,6 +49,11 @@
     --focus: #496a54;
     --danger: #983f2c;
     --shadow: #26302618;
+    --page-top: clamp(24px, 5.5vw, 68px);
+    --sidebar-inset: 9px;
+    --toolbar-height: 34px;
+    --outline-row-height: 38px;
+    --outline-marker-width: 20px;
   }
   :root[data-appearance="dark"] {
     color-scheme: dark;
@@ -81,29 +86,30 @@
   * { box-sizing: border-box; }
   body { margin: 0; color: var(--text); background: var(--canvas); font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
   .workspace { display: grid; grid-template-columns: clamp(112px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
-  .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); padding: clamp(24px, 8vw, 100px) clamp(7px, 2vw, 21px) 10px; }
+  .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); padding: var(--page-top) clamp(8px, 1.6vw, 18px) 10px; }
   .sidebar nav { min-height: 0; overflow: auto; }
-  .sidebar h2 { margin: 0 0 10px; padding: 0 8px; font-size: .8125rem; color: var(--muted); }
-  .page-list { display: grid; gap: 2px; }
-  .page-link { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
-  #add-category { margin-top: 4px; color: var(--muted); white-space: nowrap; }
+  .sidebar h2 { margin: 0 0 9px; padding-inline: var(--sidebar-inset); font-size: .8125rem; font-weight: 650; color: var(--muted); }
+  .page-list { display: grid; gap: 3px; }
+  .sidebar .page-link { display: block; width: 100%; padding-inline: var(--sidebar-inset); font-size: .9375rem; text-align: left; overflow-wrap: anywhere; }
+  #add-category { margin-top: 6px; color: var(--muted); white-space: nowrap; }
   .page-link[aria-current="page"] { color: var(--selected-text); background: var(--selected); font-weight: 650; }
   .page-form input, .sync-panel input { border: 1px solid var(--input-border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 6px 8px; font: inherit; }
   .page-form input { width: 100%; }
   .page-form-actions { display: flex; flex-wrap: wrap; }
-  main { min-width: 0; width: 100%; max-width: 850px; margin: 0 auto; padding: clamp(24px, 8vw, 100px) clamp(12px, 4vw, 55px) 90px; }
-  header { margin-bottom: clamp(19px, 3vw, 30px); }
-  .page-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; column-gap: 8px; }
+  main { min-width: 0; width: 100%; max-width: 900px; margin: 0 auto; padding: var(--page-top) clamp(12px, 4vw, 52px) 80px; }
+  header { margin-bottom: clamp(18px, 2.5vw, 28px); }
+  .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
   .page-heading h1 { flex: 1 1 auto; min-width: 0; }
-  .page-heading-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-  .category-view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--sidebar); color: var(--muted); white-space: nowrap; font-size: .75rem; }
+  .page-heading-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .category-view-toggle, .map-zoom-controls { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); color: var(--muted); white-space: nowrap; font-size: .75rem; }
   .category-view-toggle[hidden] { display: none; }
-  .category-view-toggle .utility-button { min-height: 28px; padding: 3px 7px; }
+  .category-view-toggle .utility-button { min-height: calc(var(--toolbar-height) - 6px); padding: 3px 8px; }
   .category-view-toggle [aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 650; }
-  .search-trigger { display: inline-grid; place-items: center; flex: 0 0 34px; min-height: 34px; color: var(--muted); }
-  h1 { margin: 0 0 7px; font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .search-trigger { display: inline-grid; place-items: center; flex: 0 0 var(--toolbar-height); min-height: var(--toolbar-height); color: var(--muted); }
+  h1 { margin: 0; font-size: clamp(1.55rem, 4.5vw, 2.4rem); line-height: 1.22; letter-spacing: -.025em; overflow-wrap: anywhere; }
   p { margin: 0; }
-  .hint { color: var(--muted); font-size: .875rem; }
+  .hint { margin-top: 8px; color: var(--muted); font-size: .875rem; }
+  .hint-action { white-space: nowrap; }
   .utilities { position: relative; flex: none; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border); color: var(--subtle); font-size: .75rem; }
   .utility-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .document-controls, .settings-controls { display: flex; align-items: center; }
@@ -129,14 +135,14 @@
   #outline li:not(.level-1, .level-2) > ul { margin-left: 6px; padding-left: 6px; }
   li.level-1 { margin-bottom: 20px; }
   li.level-2 { margin-top: 4px; }
-  .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 38px; border-radius: 5px; }
+  .line { position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: var(--outline-row-height); border-radius: 6px; }
   .line:hover, .line:focus-within { background: var(--row-hover); }
-  .mark { flex: 0 0 18px; width: 18px; height: 38px; min-height: 38px; padding: 0; border: 0; background: none; color: var(--mark); cursor: pointer; font: inherit; }
+  .mark { display: grid; place-items: center; flex: 0 0 var(--outline-marker-width); height: var(--outline-row-height); padding: 0; border: 0; border-radius: 5px; background: none; color: var(--mark); cursor: pointer; font: inherit; line-height: 1; }
   .mark::before { content: "·"; font-size: 1.45rem; }
   .level-1 > .line .mark::before { content: "•"; font-size: .95rem; }
   .line.is-done .mark::before { content: "✓"; font-size: .85rem; }
   .line.is-done textarea { text-decoration: line-through; color: var(--done); }
-  textarea, .category-reference { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: 38px; border-radius: 0; }
+  textarea, .category-reference { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; padding: 7px 0; margin: 0; color: inherit; font: inherit; line-height: 24px; min-height: var(--outline-row-height); border-radius: 0; }
   textarea { resize: none; overflow: hidden; outline: 0; }
   .category-reference { color: var(--link); text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
   .category-reference:hover { text-decoration: underline; }
@@ -147,12 +153,13 @@
   .actions { flex: 0 0 auto; display: flex; justify-content: flex-end; opacity: 0; align-self: flex-start; }
   .line:hover .actions, .line:focus-within .actions { opacity: 1; }
   button { touch-action: manipulation; }
-  .actions button { width: 30px; height: 38px; border: 0; border-radius: 4px; padding: 0; background: none; color: var(--action); cursor: pointer; font: inherit; font-size: 18px; }
+  .actions button:not([hidden]) { display: grid; place-items: center; }
+  .actions button { width: 30px; height: var(--outline-row-height); border: 0; border-radius: 5px; padding: 0; background: none; color: var(--action); cursor: pointer; font: inherit; font-size: 18px; line-height: 1; }
   .actions button:hover, .mark:hover { background: var(--action-hover); }
-  .outline-toggle { flex: 0 0 25px; min-height: 38px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+  .outline-toggle { flex: 0 0 25px; min-height: var(--outline-row-height); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
   .outline-toggle:hover { background: var(--action-hover); }
   .outline-toggle[aria-expanded="false"] { color: var(--link); }
-  .category-picker { position: absolute; z-index: 1; top: 100%; left: 18px; width: min(300px, calc(100% - 18px)); max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px var(--shadow); font-size: .875rem; }
+  .category-picker { position: absolute; z-index: 1; top: 100%; left: var(--outline-marker-width); width: min(300px, calc(100% - var(--outline-marker-width))); max-height: 190px; overflow: auto; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 7px; padding: 4px; box-shadow: 0 6px 20px var(--shadow); font-size: .875rem; }
   .category-option, .category-picker-empty { padding: 6px 8px; border-radius: 4px; overflow-wrap: anywhere; }
   .category-option { cursor: pointer; }
   .category-option:hover, .category-option[aria-selected="true"] { color: var(--link); background: var(--link-hover); }
@@ -160,7 +167,16 @@
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .add-theme { border: 0; border-radius: 6px; background: none; padding: 6px 10px; min-height: 38px; color: var(--button); font: inherit; cursor: pointer; }
   .add-theme:hover { background: var(--button-hover); }
-  .table-block { min-width: 0; margin: 8px 0 16px 18px; }
+  .control-icon { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; }
+  .control-icon::before, .control-icon.icon-plus::after, .control-icon.icon-close::after { content: ""; grid-area: 1 / 1; width: 10px; height: 1.5px; border-radius: 1px; background: currentColor; }
+  .control-icon.icon-plus::after { transform: rotate(90deg); }
+  .control-icon.icon-close::before { transform: rotate(45deg); }
+  .control-icon.icon-close::after { transform: rotate(-45deg); }
+  #add-category, #add-theme:not([hidden]) { display: inline-flex; align-items: center; }
+  #add-category { gap: 5px; }
+  #add-theme { min-height: var(--outline-row-height); padding-inline: 0 9px; font-size: .875rem; }
+  #add-theme .control-icon { width: var(--outline-marker-width); }
+  .table-block { min-width: 0; margin: 8px 0 16px var(--outline-marker-width); }
   .table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: 5px; color: var(--muted); font-size: .75rem; }
   .table-title { flex: 1 1 100px; min-width: 0; border: 0; background: transparent; color: var(--text); padding: 6px 0; font: inherit; font-weight: 650; }
   .table-scroll { width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
@@ -197,14 +213,14 @@
   .outline-backlinks-list { max-height: 200px; overflow: auto; }
   main[data-category-view="map"] { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: none; padding-inline: clamp(8px, 2vw, 30px); padding-bottom: 12px; }
   main[data-category-view="map"] > header { flex: none; }
-  .map-view-action { min-height: 34px; color: var(--muted); white-space: nowrap; font-size: .75rem; }
-  .map-zoom-controls:not([hidden]) { display: inline-flex; gap: 2px; }
-  .map-zoom-controls button { min-width: 32px; font-size: 1rem; }
+  .map-tools:not([hidden]) { display: inline-flex; align-items: center; gap: 3px; }
+  .map-view-action:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--toolbar-height); padding-block: 0; color: var(--muted); white-space: nowrap; font-size: .75rem; }
+  .map-zoom-controls button:not([hidden]) { min-width: 28px; min-height: calc(var(--toolbar-height) - 6px); padding: 0; }
   html.category-map-expanded { overflow: hidden; }
   html.category-map-expanded .sidebar { visibility: hidden; }
   main[data-category-view="map"][data-map-expanded] { position: fixed; inset: 0; z-index: 4; padding-block: 12px; background: var(--canvas); }
   main[data-map-expanded] header { margin-bottom: 8px; }
-  main[data-map-expanded] h1 { align-self: center; margin-bottom: 0; font-size: clamp(1.12rem, 3vw, 1.6rem); }
+  main[data-map-expanded] h1 { font-size: clamp(1.12rem, 3vw, 1.6rem); }
   main[data-map-expanded] :is(#mind-map-hint, #outline-backlinks, #category-view-toggle, #open-outline-search) { display: none; }
   .mind-map-viewport { flex: 1; min-height: 160px; overflow: auto; overscroll-behavior: contain; touch-action: none; cursor: grab; border: 1px solid var(--border); border-radius: 8px; background: var(--sidebar); }
   .mind-map-viewport[data-panning] { cursor: grabbing; user-select: none; }
@@ -249,7 +265,6 @@
   .table-dialog .table-header-option input { width: auto; }
   .outline-undo:not([hidden]) { position: fixed; z-index: 5; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; }
   .outline-undo button { color: var(--link); }
-  .sidebar .page-link { padding-inline: 8px; font-size: .9375rem; }
   @media (min-width: 601px) {
     .outline-toggle { order: -1; flex-basis: 20px; margin-left: -20px; font-size: .875rem; }
   }
@@ -259,21 +274,21 @@
     .appearance-toggle.utility-trigger { padding: 0; }
   }
   @media (max-width: 600px) {
-    .sidebar h2 { padding-inline: 5px; }
-    .sidebar .page-link { padding-inline: 5px; font-size: .8125rem; }
+    :root { --sidebar-inset: 6px; }
+    .sidebar .page-link { font-size: .8125rem; }
     main { padding-inline: 12px; }
-    .page-heading-tools { margin-bottom: 4px; }
+    .page-heading h1 { flex-basis: 100%; }
     .mind-map-stage { --branch-gap: 25px; padding: 12px; }
     .table-block { margin-left: 0; }
     .hint { font-size: .8125rem; }
     .utility-button.utility-trigger { min-height: 35px; }
   }
   @media (hover: none), (max-width: 600px) {
+    :root { --outline-row-height: 44px; --outline-marker-width: 22px; }
     .actions { opacity: 1; }
     .actions button { width: 24px; }
-    .line, textarea, .category-reference, .mark, .actions button, .add-theme { min-height: 44px; }
+    .add-theme { min-height: 44px; }
     textarea, .category-reference { padding-block: 10px; }
-    .mark { flex-basis: 22px; width: 22px; }
     li > ul { margin-left: 7px; padding-left: 5px; }
     #outline li:not(.level-1, .level-2) > ul { margin-left: 2px; padding-left: 3px; }
   }
@@ -285,7 +300,7 @@
   <nav aria-labelledby="categories-heading">
     <h2 id="categories-heading">类目</h2>
     <ul class="page-list" id="page-list"></ul>
-    <button type="button" class="add-theme page-link" id="add-category" aria-controls="page-form" aria-expanded="false">＋ 新增类目</button>
+    <button type="button" class="add-theme page-link" id="add-category" aria-controls="page-form" aria-expanded="false"><span class="control-icon icon-plus" aria-hidden="true"></span>新增类目</button>
     <form class="page-form" id="page-form" hidden>
       <input id="category-name" type="text" aria-label="类目名称" placeholder="类目名称" maxlength="60" required>
       <div class="page-form-actions">
@@ -350,18 +365,20 @@
           <button type="button" class="utility-button" data-view-choice="outline" aria-pressed="true">提纲</button>
           <button type="button" class="utility-button" data-view-choice="map" aria-pressed="false">思维导图</button>
         </div>
-        <div id="mind-map-zoom" class="map-zoom-controls" role="group" aria-label="导图缩放" hidden>
-          <button type="button" class="utility-button map-view-action" aria-label="缩小导图" title="缩小">−</button>
-          <button type="button" class="utility-button map-view-action" aria-label="放大导图" title="放大">+</button>
-        </div>
-        <button type="button" class="utility-button map-view-action" id="fit-mind-map" aria-pressed="false" hidden>适合屏幕</button>
-        <button type="button" class="utility-button map-view-action" id="expand-mind-map" aria-pressed="false" hidden>全屏</button>
         <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
         </button>
+        <div id="mind-map-tools" class="map-tools" hidden>
+          <div id="mind-map-zoom" class="map-zoom-controls" role="group" aria-label="导图缩放">
+            <button type="button" class="utility-button map-view-action" aria-label="缩小导图" title="缩小"><span class="control-icon" aria-hidden="true"></span></button>
+            <button type="button" class="utility-button map-view-action" aria-label="放大导图" title="放大"><span class="control-icon icon-plus" aria-hidden="true"></span></button>
+          </div>
+          <button type="button" class="utility-button map-view-action" id="fit-mind-map" aria-pressed="false">适合屏幕</button>
+          <button type="button" class="utility-button map-view-action" id="expand-mind-map" aria-pressed="false">全屏</button>
+        </div>
       </div>
     </div>
-    <p class="hint" id="editing-hint">输入 / 选择类目，输入 /表格 插入表格。＋添加下一级，回车新增同级。</p>
+    <p class="hint" id="editing-hint"><span class="hint-action">输入 / 选择类目</span>，<span class="hint-action">输入 /表格 插入表格</span>。<span class="hint-action">＋添加下一级</span>，<span class="hint-action">回车新增同级</span>。</p>
     <p class="hint" id="mind-map-hint" hidden>拖动空白处移动导图。单击选中，双击编辑，Tab 新增子节点，Del 删除。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
@@ -371,7 +388,7 @@
   </header>
   <ul id="outline" aria-label="主题、内容和详细内容"></ul>
   <div id="mind-map" class="mind-map-viewport" role="region" aria-label="思维导图" tabindex="0" hidden></div>
-  <button type="button" class="add-theme" id="add-theme">＋ 新增主题</button>
+  <button type="button" class="add-theme" id="add-theme"><span class="control-icon icon-plus" aria-hidden="true"></span><span>新增主题</span></button>
   <noscript><p>请在浏览器中启用 JavaScript 以编辑内容。</p></noscript>
 </main>
 </div>
@@ -608,7 +625,7 @@
       }));
       return item;
     }
-    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><button type="button" class="outline-toggle" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="move-outline-block" draggable="true" aria-label="移动条目" title="移动条目">⋮⋮</button><button type="button" class="add">＋</button><button type="button" class="remove">×</button></div></div>';
+    item.innerHTML = '<div class="line"><button type="button" class="mark"></button><textarea rows="1"></textarea><button type="button" class="category-reference" hidden></button><button type="button" class="outline-toggle" hidden></button><div class="actions"><button type="button" class="edit-reference" aria-label="编辑链接文字" title="编辑链接文字" hidden>✎</button><button type="button" class="move-outline-block" draggable="true" aria-label="移动条目" title="移动条目">⋮⋮</button><button type="button" class="add"><span class="control-icon icon-plus" aria-hidden="true"></span></button><button type="button" class="remove"><span class="control-icon icon-close" aria-hidden="true"></span></button></div></div>';
     const line = item.firstElementChild;
     const field = line.querySelector("textarea");
     const mark = line.querySelector(".mark");
@@ -959,7 +976,7 @@
   const editingHint = document.querySelector("#editing-hint");
   const mindMapHint = document.querySelector("#mind-map-hint");
   const mindMap = document.querySelector("#mind-map");
-  const mindMapZoom = document.querySelector("#mind-map-zoom");
+  const mindMapTools = document.querySelector("#mind-map-tools");
   const categoryViews = document.querySelector("#category-view-toggle");
   const fitMindMap = document.querySelector("#fit-mind-map");
   const expandMindMap = document.querySelector("#expand-mind-map");
@@ -969,7 +986,7 @@
   let mappedPageId;
   let mapExpanded = false;
   let mapFitted = false;
-  const mapNavigation = setupMindMapNavigation(mindMap, mindMapZoom, () => {
+  const mapNavigation = setupMindMapNavigation(mindMap, mindMapTools.querySelector("#mind-map-zoom"), () => {
     if (mapFitted) setMapFit(false);
   });
   const emptyNotebook = document.querySelector("#empty-notebook");
@@ -1059,7 +1076,7 @@
     mindMap.hidden = mindMapHint.hidden = !showingMap;
     editingHint.hidden = addTheme.hidden = !page || showingMap;
     categoryViews.hidden = !page;
-    expandMindMap.hidden = fitMindMap.hidden = mindMapZoom.hidden = !showingMap;
+    mindMapTools.hidden = !showingMap;
     categoryMain.dataset.categoryView = showingMap ? "map" : "outline";
     for (const button of categoryViews.querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.viewChoice === categoryView));
