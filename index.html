@@ -49,7 +49,7 @@
     --focus: #496a54;
     --danger: #983f2c;
     --shadow: #26302618;
-    --page-top: clamp(24px, 5.5vw, 68px);
+    --page-top: clamp(22px, 4vw, 52px);
     --sidebar-inset: 9px;
     --toolbar-height: 34px;
     --outline-row-height: 38px;
@@ -85,11 +85,19 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; color: var(--text); background: var(--canvas); font: 16px/1.55 "PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif; }
-  .workspace { display: grid; grid-template-columns: clamp(112px, 21vw, 230px) minmax(0, 1fr); min-height: 100vh; }
+  .workspace { display: grid; grid-template-columns: clamp(205px, 21vw, 252px) minmax(0, 1fr); min-height: 100vh; }
   .sidebar { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--border); padding: var(--page-top) clamp(8px, 1.6vw, 18px) 10px; }
-  .sidebar nav { min-height: 0; overflow: auto; }
+  .sidebar nav { display: flex; flex-direction: column; min-height: 0; margin-bottom: 10px; }
   .sidebar h2 { margin: 0 0 9px; padding-inline: var(--sidebar-inset); font-size: .8125rem; font-weight: 650; color: var(--muted); }
-  .page-list { display: grid; gap: 3px; }
+  .page-list { display: grid; gap: 3px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .sidebar nav > :not(.page-list) { flex-shrink: 0; }
+  .sidebar .page-link[aria-current="page"] { box-shadow: inset 3px 0 var(--focus); }
+  .category-filter { width: 100%; min-width: 0; margin-bottom: 12px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); color: var(--text); font: inherit; font-size: .875rem; }
+  .category-filter:focus { outline: 1px solid var(--focus); }
+  .category-filter::placeholder { color: var(--placeholder); }
+  #filter-empty { color: var(--muted); font-size: .8125rem; padding: 6px 9px; }
+  #show-categories, #close-categories, #drawer-shade { display: none; }
+
   .sidebar .page-link { display: block; width: 100%; padding-inline: var(--sidebar-inset); font-size: .9375rem; text-align: left; overflow-wrap: anywhere; }
   #add-category { margin-top: 6px; color: var(--muted); white-space: nowrap; }
   .page-link[aria-current="page"] { color: var(--selected-text); background: var(--selected); font-weight: 650; }
@@ -108,7 +116,7 @@
   .search-trigger { display: inline-grid; place-items: center; flex: 0 0 var(--toolbar-height); min-height: var(--toolbar-height); color: var(--muted); }
   h1 { margin: 0; font-size: clamp(1.55rem, 4.5vw, 2.4rem); line-height: 1.22; letter-spacing: -.025em; overflow-wrap: anywhere; }
   p { margin: 0; }
-  .hint { margin-top: 8px; color: var(--muted); font-size: .875rem; }
+  .hint { margin-top: 10px; color: var(--subtle); font-size: .8125rem; }
   .hint-action { white-space: nowrap; }
   .utilities { position: relative; flex: none; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border); color: var(--subtle); font-size: .75rem; }
   .utility-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -212,7 +220,7 @@
   .outline-backlinks summary { width: fit-content; cursor: pointer; padding-block: 3px; }
   .outline-backlinks-list { max-height: 200px; overflow: auto; }
   main[data-category-view="map"] { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: none; padding-inline: clamp(8px, 2vw, 30px); padding-bottom: 12px; }
-  main[data-category-view="map"] > header { flex: none; }
+  main[data-category-view="map"] > header { flex: none; margin-bottom: 14px; }
   .map-tools:not([hidden]) { display: inline-flex; align-items: center; gap: 3px; }
   .map-view-action:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--toolbar-height); padding-block: 0; color: var(--muted); white-space: nowrap; font-size: .75rem; }
   .map-zoom-controls button:not([hidden]) { min-width: 28px; min-height: calc(var(--toolbar-height) - 6px); padding: 0; }
@@ -274,6 +282,23 @@
     .utility-button.utility-trigger { padding-inline: 5px; }
     .appearance-toggle.utility-trigger { padding: 0; }
   }
+  @media (max-width: 760px) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { display: none; position: fixed; inset: 0 auto 0 0; z-index: 7; width: min(310px, 88vw); padding: 16px; }
+    .workspace[data-drawer] .sidebar { display: flex; }
+    .workspace[data-drawer] #drawer-shade { display: block; position: fixed; inset: 0; z-index: 6; background: #10191050; }
+    html:has(.workspace[data-drawer]) { overflow: hidden; }
+    main:not([data-map-expanded]) #show-categories, #close-categories { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: .875rem; }
+    #show-categories { padding-left: 0; margin-bottom: 6px; }
+    #close-categories { position: absolute; right: 16px; top: 16px; padding: 0 8px; }
+    .sidebar h2 { line-height: 36px; }
+    .sidebar .page-list .page-link { font-size: .9375rem; }
+    .sidebar .utility-row { display: flex; }
+    .sidebar .sync-panel { width: 100%; }
+    main:not([data-category-view="map"]) { padding: 12px 18px 60px; }
+    main[data-category-view="map"]:not([data-map-expanded]) { padding-top: 8px; }
+    .category-filter, .page-form input { font-size: 1rem; }
+  }
   @media (max-width: 600px) {
     :root { --sidebar-inset: 6px; }
     .sidebar .page-link { font-size: .8125rem; }
@@ -297,9 +322,13 @@
 </head>
 <body>
 <div class="workspace">
-<aside class="sidebar">
+<div id="drawer-shade" aria-hidden="true"></div>
+<aside class="sidebar" id="categories">
+  <button class="utility-button" id="close-categories" type="button" aria-label="收起类目"><span class="control-icon icon-close" aria-hidden="true"></span></button>
   <nav aria-labelledby="categories-heading">
     <h2 id="categories-heading">类目</h2>
+    <input class="category-filter" id="category-filter" type="search" placeholder="筛选类目" aria-label="筛选类目" autocomplete="off">
+    <p id="filter-empty" hidden>没有匹配的类目</p>
     <ul class="page-list" id="page-list"></ul>
     <button type="button" class="add-theme page-link" id="add-category" aria-controls="page-form" aria-expanded="false"><span class="control-icon icon-plus" aria-hidden="true"></span>新增类目</button>
     <form class="page-form" id="page-form" hidden>
@@ -359,6 +388,7 @@
 </aside>
 <main>
   <header>
+    <button type="button" id="show-categories" class="utility-button" aria-controls="categories" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="15" height="13" rx="2"/><path d="M7 3v12"/></svg>类目</button>
     <div class="page-heading">
       <h1 id="page-title">思路与目标</h1>
       <div class="page-heading-tools">
@@ -1061,7 +1091,11 @@
   }
 
   function fitAll() {
-    outline.querySelectorAll("textarea").forEach(fit);
+    if (outline.hidden) return;
+    const fields = Array.from(outline.querySelectorAll("textarea")).filter(field => field.getClientRects().length);
+    for (const field of fields) field.style.height = "0";
+    const heights = fields.map(field => field.scrollHeight);
+    fields.forEach((field, index) => { field.style.height = heights[index] + "px"; });
   }
 
   function renderOutline(page) {
@@ -1340,6 +1374,7 @@
     notebook.activeId = pages.some(page => page.id === activeId) ? activeId : pages[0]?.id ?? null;
     pageList.replaceChildren();
     pages.forEach(addPageLink);
+    filterCategories();
     const active = currentPage();
     if (active !== previous || titlesChanged) showPage(active);
     else if (active) {
@@ -1408,6 +1443,55 @@
     catch { localStorage.setItem(notebookSyncKey, serialized); }
   }
 
+  const categoryFilter = document.querySelector("#category-filter");
+  const filterEmpty = document.querySelector("#filter-empty");
+  const showCategories = document.querySelector("#show-categories");
+  const narrowScreen = matchMedia("(max-width: 760px)");
+
+  function filterCategories() {
+    const query = categoryFilter.value.trim().toLowerCase();
+    let matches = 0;
+    for (const item of pageList.children) {
+      item.hidden = !item.textContent.toLowerCase().includes(query);
+      if (!item.hidden) matches++;
+    }
+    filterEmpty.hidden = !query || matches > 0;
+  }
+
+  function clearCategoryFilter() {
+    categoryFilter.value = "";
+    filterCategories();
+  }
+
+  function setDrawer(open) {
+    workspace.toggleAttribute("data-drawer", open);
+    showCategories.setAttribute("aria-expanded", String(open));
+    categoryMain.inert = open;
+    if (open) {
+      document.querySelector("#close-categories").focus();
+      pageList.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+    } else if (narrowScreen.matches) showCategories.focus({ preventScroll: true });
+  }
+
+  showCategories.addEventListener("click", () => setDrawer(true));
+  document.querySelector("#close-categories").addEventListener("click", () => setDrawer(false));
+  document.querySelector("#drawer-shade").addEventListener("click", () => setDrawer(false));
+  narrowScreen.addEventListener("change", () => setDrawer(false));
+  categoryFilter.addEventListener("input", filterCategories);
+  categoryFilter.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") pageList.querySelector("li:not([hidden]) button")?.click();
+    if (event.key === "Escape" && categoryFilter.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearCategoryFilter();
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && workspace.hasAttribute("data-drawer") && !event.isComposing &&
+        !document.querySelector("dialog[open]")) setDrawer(false);
+  });
+
   function addPageLink(page) {
     const item = document.createElement("li");
     const button = document.createElement("button");
@@ -1421,16 +1505,28 @@
     return button;
   }
 
+  const readingPositions = new Map();
   function selectPage(id) {
-    if (notebook.activeId === id) return;
+    clearCategoryFilter();
+    if (workspace.hasAttribute("data-drawer")) setDrawer(false);
+    if (notebook.activeId === id) {
+      pageList.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const page = notebook.pages.find(item => item.id === id);
     if (!page) return;
+    if (categoryView === "outline") readingPositions.set(notebook.activeId, window.scrollY);
     notebook.activeId = id;
     save();
     closePageForm();
     categorySettings.open = false;
     showPage(page);
-    pageList.querySelector('[aria-current="page"]')?.focus();
+    window.scrollTo(0, categoryView === "outline" ? readingPositions.get(id) ?? 0 : 0);
+    const selected = pageList.querySelector('[aria-current="page"]');
+    if (!narrowScreen.matches && selected) {
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function closePageForm() {
@@ -1441,6 +1537,7 @@
   }
 
   addCategory.addEventListener("click", () => {
+    clearCategoryFilter();
     pageForm.hidden = false;
     addCategory.setAttribute("aria-expanded", "true");
     categoryName.focus();
@@ -1467,6 +1564,7 @@
       displayNotebookPages(pages, removedPages, page.id);
       return true;
     });
+    if (created && workspace.hasAttribute("data-drawer")) setDrawer(false);
     if (created) pageList.querySelector('[aria-current="page"]')?.focus();
   });
 
