@@ -1,5 +1,8 @@
 const dashboardSyncKey = "project-suite-sync-code-v1";
-const dashboardHosted = window.parent !== window && new URLSearchParams(location.search).get("suite") === "1";
+const dashboardHosted = new URLSearchParams(location.search).get("suite") === "1" || (() => {
+  try { return !!(localStorage.getItem(dashboardSyncKey) || localStorage.getItem("project-suite-dashboard-accepted-v1")); }
+  catch { return false; }
+})();
 const notebookSyncKey = dashboardHosted ? "thoughts-goals-dashboard-v1" : "thoughts-goals-sync-v1";
 const outlineMaxDepth = 12;
 const syncEncoder = new TextEncoder();
@@ -384,7 +387,16 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
   if (dashboardHosted) {
     showControls();
     status("由首页管理");
-    window.parent.postMessage({ type: "notebook-sync-ready" }, location.origin);
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "notebook-sync-ready" }, location.origin);
+    } else {
+      const refresh = () => {
+        try { void followDashboard(localStorage.getItem(dashboardSyncKey)); }
+        catch { status("无法读取首页同步设置", true); }
+      };
+      window.addEventListener("storage", event => { if (event.key === dashboardSyncKey) refresh(); });
+      refresh();
+    }
     return { changed: schedule, restoreLocally };
   }
   readDashboardCode();
