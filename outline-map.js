@@ -175,6 +175,8 @@ function renderOutlineMindMap(viewport, page, actions, centerRoot) {
         remove: () => actions.remove(path, row) });
       if (row === actions.editingRow) editorToOpen = startEditing;
       if (row === actions.selectedRow) selectionToFocus = select;
+      display.draggable = true;
+      node.dataset.path = JSON.stringify(path);
       node.dataset.depth = String(path.length);
       node.toggleAttribute("data-done", row.done);
       if (row.table) {
@@ -358,6 +360,26 @@ function setupMindMapNavigation(viewport, controls, leaveFit) {
   });
 
   return {
+    remember(id, fitted) {
+      const view = { position, fitted, top: viewport.scrollTop, left: viewport.scrollLeft };
+      try { localStorage.setItem("outline-map-view:" + id, JSON.stringify(view)); } catch {}
+    },
+    restore(id) {
+      let view;
+      try { view = JSON.parse(localStorage.getItem("outline-map-view:" + id)); } catch { return; }
+      if (!view) return;
+      if (view.fitted) setMapFit(true);
+      else if (view.position) move(view.position);
+      else viewport.scrollTo(view.left, view.top);
+    },
+    reveal(label) {
+      if (!position) return label.scrollIntoView({block:"nearest", inline:"nearest"});
+      const rect = label.getBoundingClientRect();
+      const box = viewport.getBoundingClientRect();
+      const dx = Math.max(0, box.left - rect.left) - Math.max(0, rect.right - box.right);
+      const dy = Math.max(0, box.top - rect.top) - Math.max(0, rect.bottom - box.bottom);
+      if (dx || dy) move({...position, x:position.x + dx, y:position.y + dy});
+    },
     reset() {
       if (!position) return;
       position = undefined;

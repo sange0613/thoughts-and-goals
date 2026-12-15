@@ -318,6 +318,20 @@
     li > ul { margin-left: 7px; padding-left: 5px; }
     #outline li:not(.level-1, .level-2) > ul { margin-left: 2px; padding-left: 3px; }
   }
+
+  .folder-label { width:100%; text-align:left; font-size:.8125rem; color:var(--muted); overflow-wrap:anywhere; }
+  .folder-label::before { content:"▾  "; }
+  .folder-label[aria-expanded="false"]::before { content:"▸  "; }
+  li[data-folder]:not([data-folder=""]) .page-link { padding-left: 22px; }
+  .mind-map-children[hidden] { display:none; }
+  .mind-map-label[aria-expanded="false"]::after { content:" …"; color:var(--muted); }
+  .mind-map-node[data-drop] { outline:2px solid var(--link); background:var(--link-hover); }
+  #focus-mode { color:var(--muted); font-size:.8125rem; }
+  main[data-map-expanded] #focus-mode, .workspace[data-focus] :is(.sidebar,.hint,#outline-backlinks,#show-categories) { display:none; }
+  .workspace[data-focus] { grid-template-columns:minmax(0,1fr); }
+  .workspace[data-focus] main { padding-top:14px; }
+  #versions section { max-height:52vh; overflow:auto; }
+  .table-dialog p { color:var(--muted); font-size:.8125rem; margin:8px 0; }
 </style>
 </head>
 <body>
@@ -362,6 +376,9 @@
         <details id="category-settings">
           <summary class="utility-button utility-trigger">设置</summary>
           <div class="sync-panel">
+            <button class="utility-button" id="choose-folder" type="button">移入文件夹</button>
+            <button class="utility-button" id="undo-change" type="button" disabled>撤销上次修改</button>
+            <button class="utility-button" id="show-versions" type="button">历史版本</button>
             <button class="utility-button" id="rename-category" type="button">重命名当前类目</button>
             <button class="utility-button delete-category" id="delete-category" type="button">删除当前类目</button>
             <form id="rename-category-form" hidden>
@@ -399,6 +416,7 @@
         <button type="button" class="utility-button search-trigger" id="open-outline-search" aria-label="搜索提纲" title="搜索提纲（⌘K / Ctrl+K）" disabled>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
         </button>
+        <button id="focus-mode" type="button" class="utility-button" aria-pressed="false">专注</button>
         <div id="mind-map-tools" class="map-tools" hidden>
           <div id="mind-map-zoom" class="map-zoom-controls" role="group" aria-label="导图缩放">
             <button type="button" class="utility-button map-view-action" aria-label="缩小导图" title="缩小"><span class="control-icon" aria-hidden="true"></span></button>
@@ -410,7 +428,7 @@
       </div>
     </div>
     <p class="hint" id="editing-hint"><span class="hint-action">输入 / 选择类目</span>，<span class="hint-action">输入 /表格 插入表格</span>。<span class="hint-action">＋添加下一级</span>，<span class="hint-action">回车新增同级</span>。</p>
-    <p class="hint" id="mind-map-hint" hidden>按住鼠标中键拖动画布。单击选中，双击编辑，Tab 新增子节点，Del 删除。</p>
+    <p class="hint" id="mind-map-hint" hidden>双击编辑，Tab 加子项，回车加同级，空格折叠。拖到目标节点下移动，中键平移。</p>
     <details id="outline-backlinks" class="outline-backlinks" hidden>
       <summary>被引用</summary>
       <div class="outline-backlinks-list"></div>
@@ -475,9 +493,19 @@
   </form>
   <p id="table-dialog-status" role="status"></p>
 </dialog>
+<dialog id="folder-dialog" class="table-dialog">
+  <form><h2>移入文件夹</h2><label>选择或输入文件夹名<input list="folder-list" maxlength="48" placeholder="留空移出文件夹"></label><datalist id="folder-list"></datalist>
+  <p>文件夹和排序保存在此浏览器。</p>
+  <div class="table-dialog-actions"><button class="utility-button" type="button" onclick="this.closest('dialog').close()">取消</button><button class="utility-button" type="submit">确定</button></div></form>
+</dialog>
+<dialog id="versions" class="table-dialog">
+  <h2>历史版本</h2><p>本机最近 20 次修改。选择时间点可恢复整本笔记。</p>
+  <section></section><form method="dialog" class="table-dialog-actions"><button class="utility-button">关闭</button></form>
+</dialog>
+<script src="notebook-tools.js?v=1"></script>
 <script src="outline-navigation.js?v=1"></script>
 <script src="outline-organization.js?v=2"></script>
-<script src="outline-map.js?v=7"></script>
+<script src="outline-map.js?v=8"></script>
 <script src="outline-tables.js?v=3"></script>
 <script src="document-import.js?v=4"></script>
 <script src="notebook-sync.js?v=7"></script>
@@ -590,6 +618,7 @@
         status.textContent = "";
         status.removeAttribute("data-error");
       }
+      versionHistory.record(serialized, scheduleSync);
       if (scheduleSync) notebookSync?.changed();
       notebookChannel?.postMessage("changed");
       return true;
@@ -1106,6 +1135,12 @@
 
   function renderCategoryView(page, editingRow, selectedRow) {
     const showingMap = Boolean(page && categoryView === "map");
+    if (mappedPageId !== undefined && !mindMap.hidden && (!showingMap || mappedPageId !== page?.id)) {
+      mapNavigation.remember(mappedPageId, mapFitted);
+      if (mapFitted) setMapFit(false);
+      mapNavigation.reset();
+      mappedPageId = undefined;
+    }
     if (!showingMap && mapExpanded) setMapExpanded(false);
     outline.hidden = showingMap;
     mindMap.hidden = mindMapHint.hidden = !showingMap;
@@ -1145,6 +1180,7 @@
         remove: (path, row) => removeMindMapNode(page.id, path, row)
       }, mappedPageId !== page.id);
       if (mapFitted) fitOutlineMindMap(mindMap, true);
+      if (mappedPageId !== page.id) mapNavigation.restore(page.id);
       mappedPageId = page.id;
     } else renderOutline(page);
   }
@@ -1167,7 +1203,7 @@
     return { rows, parents };
   }
 
-  async function addMindMapChild(pageId, path) {
+  async function addMindMapChild(pageId, path, insertion) {
     if (path.length >= outlineMaxDepth) return false;
     const result = await commitNotebook(async () => {
       const page = currentPage();
@@ -1177,7 +1213,7 @@
       const { rows } = location;
       const child = makeRow();
       const placeholder = !path.length && rows.length === 1 && isEmptyOutlineRow(rows[0]);
-      const index = placeholder ? 0 : rows.length;
+      const index = placeholder ? 0 : (insertion ?? rows.length);
       const previous = rows.splice(index, Number(placeholder), child);
       if (!(await save())) {
         rows.splice(index, 1, ...previous);
@@ -1238,6 +1274,8 @@
   fitMindMap.addEventListener("click", () => setMapFit(!mapFitted));
   window.addEventListener("resize", () => { if (mapFitted) fitOutlineMindMap(mindMap, true); });
   document.addEventListener("keydown", event => {
+    if (!mapExpanded && event.key === "Escape" && workspace.hasAttribute("data-focus") &&
+        !event.defaultPrevented && !document.querySelector("dialog[open]")) focusMode.click();
     if (mapExpanded && event.key === "Escape" && !document.querySelector("dialog[open]")) {
       event.preventDefault();
       setMapExpanded(false);
@@ -1372,9 +1410,7 @@
     notebook.pages = pages;
     notebook.removedPages = removedPages;
     notebook.activeId = pages.some(page => page.id === activeId) ? activeId : pages[0]?.id ?? null;
-    pageList.replaceChildren();
-    pages.forEach(addPageLink);
-    filterCategories();
+    renderCategories();
     const active = currentPage();
     if (active !== previous || titlesChanged) showPage(active);
     else if (active) {
@@ -1393,6 +1429,7 @@
       const pages = fresh.pages.map(page => JSON.stringify(existing.get(page.id)) === JSON.stringify(page)
         ? existing.get(page.id) : page);
       if (content(fresh) !== content(notebook)) {
+        versionHistory.record(JSON.stringify(fresh), false);
         notebook.tableTemplates = fresh.tableTemplates;
         displayNotebookPages(pages, fresh.removedPages);
       }
@@ -1452,7 +1489,11 @@
     const query = categoryFilter.value.trim().toLowerCase();
     let matches = 0;
     for (const item of pageList.children) {
-      item.hidden = !item.textContent.toLowerCase().includes(query);
+      if (item.hasAttribute("data-group")) {
+        item.hidden = !!query;
+        continue;
+      }
+      item.hidden = query ? !item.textContent.toLowerCase().includes(query) : item.hasAttribute("data-folded");
       if (!item.hidden) matches++;
     }
     filterEmpty.hidden = !query || matches > 0;
@@ -1480,7 +1521,7 @@
   categoryFilter.addEventListener("input", filterCategories);
   categoryFilter.addEventListener("keydown", event => {
     if (event.isComposing) return;
-    if (event.key === "Enter") pageList.querySelector("li:not([hidden]) button")?.click();
+    if (event.key === "Enter") pageList.querySelector("li[data-folder]:not([hidden]) button")?.click();
     if (event.key === "Escape" && categoryFilter.value) {
       event.preventDefault();
       event.stopPropagation();
@@ -1675,7 +1716,8 @@
     try {
       notebook = await readNotebook();
       await Promise.all([restoreCollapsedBranches(), restoreCategoryView()]);
-      notebook.pages.forEach(addPageLink);
+      await versionHistory.load();
+      renderCategories();
       showPage(currentPage());
       if (typeof BroadcastChannel === "function") {
         try {
@@ -1701,6 +1743,20 @@
   const offerUndo = createOutlineUndo();
   installOutlineSearch(() => notebook.pages, revealOutlineSearchResult);
   installOutlineMoves(outline, item => outlineLocations.get(item), currentPage, () => notebook.pages, moveOutlineBlock);
+  window.addEventListener("pagehide", () => {
+    if (!mindMap.hidden && mappedPageId !== undefined) mapNavigation.remember(mappedPageId, mapFitted);
+  });
+  const versionHistory = createVersionHistory();
+  const renderCategories = createCategoryLayout();
+  installMapControls(mindMap);
+  const focusMode = document.querySelector("#focus-mode");
+  focusMode.onclick = () => {
+    const focused = workspace.toggleAttribute("data-focus");
+    focusMode.textContent = focused ? "退出专注" : "专注";
+    focusMode.setAttribute("aria-pressed", String(focused));
+    fitAll();
+    if (mapFitted) fitOutlineMindMap(mindMap, true);
+  };
   initializeNotebook();
   window.addEventListener("resize", fitAll);
   addTheme.addEventListener("click", () => insertRow(currentPage().rows, outline, 1));
