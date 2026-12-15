@@ -1,5 +1,6 @@
 const dashboardSyncKey = "project-suite-sync-code-v1";
-const notebookSyncKey = "thoughts-goals-sync-v1";
+const dashboardHosted = window.parent !== window && new URLSearchParams(location.search).get("suite") === "1";
+const notebookSyncKey = dashboardHosted ? "thoughts-goals-dashboard-v1" : "thoughts-goals-sync-v1";
 const outlineMaxDepth = 12;
 const syncEncoder = new TextEncoder();
 
@@ -235,9 +236,10 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
   }
 
   function showControls() {
-    form.hidden = Boolean(settings);
-    useDashboard.hidden = Boolean(settings) || dashboardCode.length < 12;
-    syncNow.hidden = disconnect.hidden = !settings;
+    form.hidden = dashboardHosted || Boolean(settings);
+    useDashboard.hidden = dashboardHosted || Boolean(settings) || dashboardCode.length < 12;
+    syncNow.hidden = !settings;
+    disconnect.hidden = dashboardHosted || !settings;
   }
 
   function readDashboardCode() {
@@ -292,6 +294,7 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
   }
 
   async function configure(next) {
+    if (dashboardHosted) return;
     if (changing) return;
     changing = true;
     clearTimeout(timer);
@@ -311,6 +314,7 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
   }
 
   async function restoreLocally(restore) {
+    if (dashboardHosted) return restore();
     if (changing) return false;
     changing = true;
     clearTimeout(timer);
@@ -342,16 +346,47 @@ function createNotebookSync({ readPages, applyPages, readSettings, saveSettings 
   syncNow.addEventListener("click", () => schedule(0));
   disconnect.addEventListener("click", () => configure(null));
   window.addEventListener("online", () => schedule(0));
-  window.addEventListener("storage", event => { if (event.key === dashboardSyncKey) readDashboardCode(); });
+  let generation = 0;
+  async function followDashboard(code) {
+    if (settings && settings.code === normalizeNotebookSyncCode(code)) return;
+    const request = ++generation;
+    clearTimeout(timer);
+    settings = null;
+    exchange = undefined;
+    dashboardCode = normalizeNotebookSyncCode(code);
+    showControls();
+    if (dashboardCode.length < 12) {
+      status("首页未连接 · 仅保存在本机");
+      return;
+    }
+    const saved = await readSettings().catch(() => null);
+    if (request !== generation) return;
+    const base = saved?.code === dashboardCode && Array.isArray(saved.base) ? saved.base : [];
+    settings = { code: dashboardCode, base };
+    showControls();
+    status("使用首页同步码 · 等待同步");
+    schedule(0);
+  }
+  if (!dashboardHosted) window.addEventListener("storage", event => { if (event.key === dashboardSyncKey) readDashboardCode(); });
   window.addEventListener("message", event => {
     if (window.parent !== window && event.source === window.parent && event.origin === location.origin &&
       event.data?.type === "project-checkin-sync-code") {
+      if (dashboardHosted) {
+        void followDashboard(event.data.code);
+        return;
+      }
       dashboardCode = normalizeNotebookSyncCode(event.data.code);
       showControls();
     }
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(0); });
   setInterval(() => { if (!document.hidden) schedule(0); }, 60_000);
+  if (dashboardHosted) {
+    showControls();
+    status("由首页管理");
+    window.parent.postMessage({ type: "notebook-sync-ready" }, location.origin);
+    return { changed: schedule, restoreLocally };
+  }
   readDashboardCode();
   readSettings().then(value => {
     if (!settings && !changing && value?.code && Array.isArray(value.base)) {
